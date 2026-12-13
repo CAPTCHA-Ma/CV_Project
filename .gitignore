@@ -1,0 +1,15 @@
+data/
+datasets/
+weights/
+runs/
+outputs/
+*.pt
+*.onnx
+*.mp4
+*.avi
+
+__pycache__/
+*.py[cod]
+.venv/
+.idea/
+.vscode/

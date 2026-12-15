@@ -57,11 +57,13 @@ def load_ground(path=DEFAULT_GROUND):
 
 def read_positions(path):
     lines = [line for line in Path(path).read_text(encoding="utf-8-sig").splitlines()
-             if line.strip()][:5]
+             if line.strip()]
+    if len(lines) != len(GROUPS):
+        raise ValueError(f"Expected {len(GROUPS)} position records, got {len(lines)}")
     positions = {int(g): np.array([float(x), float(y)]) / 100
                  for g, x, y in (line.split() for line in lines)}
     if set(positions) != set(GROUPS) or not np.isfinite(list(positions.values())).all():
-        raise ValueError("Expected the first five records as group, x (cm), y (cm)")
+        raise ValueError(f"Expected one finite position in cm for each group in {GROUPS}")
     return positions
 
 
@@ -77,6 +79,11 @@ def _observations(corners, positions, camera, step):
             if row["status"] != "measured":
                 continue
             group, ix, iy = (int(row[key]) for key in ("group", "ix", "iy"))
+            if group not in positions:
+                raise ValueError(f"Unknown camera group {group} in ground observations")
+            # Grid indices (iy, ix) follow the survey axes. Express each
+            # displacement as (right, forward) for the two camera headings:
+            # groups 1–2 face survey +x, groups 3–5 face survey +y.
             dx, dy = np.array([iy, ix]) * step - positions[group]
             ground.append((dy, dx) if group <= 2 else (-dx, dy))
             pixels.append((float(row["u_px"]), float(row["v_px"])))
@@ -100,7 +107,14 @@ def _observations(corners, positions, camera, step):
     keys = np.asarray(keys)[inside][valid]
     if set(keys[:, 0]) != set(GROUPS):
         raise ValueError("Expected valid observations in all five ground calibration groups")
-    return rect, ground, keys
+    counts = {
+        "measured_observations": len(raw),
+        "outside_canvas": int((~inside).sum()),
+        "failed_reprojection": int((~valid).sum()),
+        "observations": len(ground),
+        "unique_group_grid_points": len(np.unique(keys, axis=0)),
+    }
+    return rect, ground, keys, counts
 
 
 def _fit_pose(rect, xy, keys, camera, height):
@@ -123,6 +137,7 @@ def _fit_pose(rect, xy, keys, camera, height):
         inverse = np.linalg.inv(pose.ground_to_rectified_homography(camera))
         inverse /= inverse[2, 2]
         estimated = _project(inverse, rect)
+        # Give ground distance extra weight alongside the two coordinate errors.
         radial_error = np.linalg.norm(estimated, axis=1) - distance
         return (np.column_stack((estimated - xy, radial_error)) * residual_scale).ravel()
 
@@ -136,7 +151,7 @@ def calibrate(corners, positions, camera, height=0.8633, step=0.601):
     """Fit one rigid pose and evaluate it by holding out each camera position."""
     if not np.isfinite([height, step]).all() or min(height, step) <= 0:
         raise ValueError("Camera height and grid spacing must be finite and positive")
-    rect, xy, keys = _observations(corners, read_positions(positions), camera, step)
+    rect, xy, keys, validation = _observations(corners, read_positions(positions), camera, step)
     pose = _fit_pose(rect, xy, keys, camera, height)
     estimates = np.empty_like(xy)
     for group in GROUPS:
@@ -144,21 +159,38 @@ def calibrate(corners, positions, camera, height=0.8633, step=0.601):
         trained = _fit_pose(rect[~test], xy[~test], keys[~test], camera, height)
         inverse = np.linalg.inv(trained.ground_to_rectified_homography(camera))
         estimates[test] = _project(inverse, rect[test])
-    distance_error = np.linalg.norm(estimates, axis=1) - np.linalg.norm(xy, axis=1)
+    distance = np.linalg.norm(xy, axis=1)
+    distance_error = np.linalg.norm(estimates, axis=1) - distance
+    lateral_error, forward_error = (estimates - xy).T
+    errors = {"distance": distance_error, "lateral": lateral_error, "forward": forward_error}
+    for name, error in errors.items():
+        prefix = f"held_out_group_{name}"
+        validation[f"{prefix}_bias_m"] = float(np.mean(error))
+        validation[f"{prefix}_mae_m"] = float(np.mean(np.abs(error)))
+        validation[f"{prefix}_rmse_m"] = float(np.sqrt(np.mean(error**2)))
+    # Bin by reference ground distance, never by the estimated distance.
+    bands = []
+    for low, high in ((0, 1), (1, 2), (2, 3), (3, 4), (4, 5), (5, 7), (7, None)):
+        mask = distance >= low
+        if high is not None:
+            mask &= distance < high
+        if mask.any():
+            band = {"min_m": low, "max_exclusive_m": high, "observations": int(mask.sum())}
+            for name, error in errors.items():
+                band[f"{name}_mae_m"] = float(np.mean(np.abs(error[mask])))
+            bands.append(band)
+    validation["held_out_group_by_reference_distance"] = bands
     return {
         "transform": "ground_to_camera",
         "length_unit": "m",
         "ground_origin": GROUND_ORIGIN,
+        "support_front_center_assumed_at_origin": True,
         "ground_axes": list(GROUND_AXES),
         "camera_axes": list(CAMERA_AXES),
         "camera_height_m": height,
         "R": pose.R.tolist(),
         "t": pose.t.tolist(),
-        "validation": {
-            "observations": len(xy),
-            "held_out_group_distance_mae_m": float(np.mean(np.abs(distance_error))),
-            "held_out_group_distance_rmse_m": float(np.sqrt(np.mean(distance_error**2))),
-        },
+        "validation": validation,
     }
 
 

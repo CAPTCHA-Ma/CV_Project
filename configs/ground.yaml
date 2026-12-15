@@ -1,0 +1,30 @@
+transform: ground_to_camera
+length_unit: m
+ground_origin: camera_center_projected_onto_ground
+ground_axes:
+- right
+- forward
+- up
+camera_axes:
+- right
+- down
+- forward
+camera_height_m: 0.8633
+R:
+- - 0.9983765940909199
+  - -0.05548105956601242
+  - 0.012885200846197865
+- - 0.015075448323848776
+  - 0.03924157413603607
+  - -0.9991160241519305
+- - 0.054926380085066964
+  - 0.997688303473965
+  - 0.04001427097914183
+t:
+- -0.011123793890522616
+- 0.8625368636503615
+- -0.03454432013629314
+validation:
+  observations: 483
+  held_out_group_distance_mae_m: 0.04311234392468157
+  held_out_group_distance_rmse_m: 0.0587613512921406

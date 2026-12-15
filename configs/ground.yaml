@@ -1,0 +1,73 @@
+transform: ground_to_camera
+length_unit: m
+ground_origin: camera_center_projected_onto_ground
+support_front_center_assumed_at_origin: true
+ground_axes:
+- right
+- forward
+- up
+camera_axes:
+- right
+- down
+- forward
+camera_height_m: 0.8633
+R:
+- - 0.9983166092019923
+  - -0.056674199624604106
+  - 0.012328134017243454
+- - 0.014563807602656555
+  - 0.03920556100212753
+  - -0.9991250269583989
+- - 0.05614127981752281
+  - 0.9976226536538848
+  - 0.0399649548608731
+t:
+- -0.010642878097086273
+- 0.8625446357731857
+- -0.03450174553139174
+validation:
+  measured_observations: 570
+  outside_canvas: 39
+  failed_reprojection: 0
+  observations: 531
+  unique_group_grid_points: 178
+  held_out_group_distance_bias_m: 0.0008540379043409607
+  held_out_group_distance_mae_m: 0.04195552631564407
+  held_out_group_distance_rmse_m: 0.05692092521216841
+  held_out_group_lateral_bias_m: 0.0025997807241362105
+  held_out_group_lateral_mae_m: 0.041091555847830724
+  held_out_group_lateral_rmse_m: 0.05686164784280893
+  held_out_group_forward_bias_m: 0.023391909765195493
+  held_out_group_forward_mae_m: 0.049037100175893515
+  held_out_group_forward_rmse_m: 0.0639859898342092
+  held_out_group_by_reference_distance:
+  - min_m: 1
+    max_exclusive_m: 2
+    observations: 105
+    distance_mae_m: 0.021175618884070768
+    lateral_mae_m: 0.016956329611442292
+    forward_mae_m: 0.030491874644346925
+  - min_m: 2
+    max_exclusive_m: 3
+    observations: 144
+    distance_mae_m: 0.02473488926010335
+    lateral_mae_m: 0.03774739375854158
+    forward_mae_m: 0.0388120476000529
+  - min_m: 3
+    max_exclusive_m: 4
+    observations: 182
+    distance_mae_m: 0.052654861124305063
+    lateral_mae_m: 0.05123839298259765
+    forward_mae_m: 0.0563836380383752
+  - min_m: 4
+    max_exclusive_m: 5
+    observations: 68
+    distance_mae_m: 0.05969795031901854
+    lateral_mae_m: 0.0649790415524944
+    forward_mae_m: 0.05409425390538943
+  - min_m: 5
+    max_exclusive_m: 7
+    observations: 32
+    distance_mae_m: 0.08907734659399708
+    lateral_mae_m: 0.026862953011384264
+    forward_mae_m: 0.10337147227452011

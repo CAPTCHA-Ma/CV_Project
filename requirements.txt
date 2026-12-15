@@ -1,0 +1,5 @@
+# Camera calibration and ground pose validation (Python 3.12).
+numpy
+opencv-python
+PyYAML
+scipy

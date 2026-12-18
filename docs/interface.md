@@ -92,7 +92,7 @@ def detect(frame: np.ndarray) -> list[dict]
 ## ④ extract_contact_point
 
 ```python
-def extract_contact_point(frame: np.ndarray, bbox: tuple) -> tuple[float, float] | None
+def extract_contact_point(frame: np.ndarray, bbox: tuple, method: str = "p0") -> tuple[float, float] | None
 ```
 
 | 项       | 内容                                   |
@@ -103,12 +103,12 @@ def extract_contact_point(frame: np.ndarray, bbox: tuple) -> tuple[float, float]
 
 P0 实现取检测框底边中点：`u = (xmin + xmax) / 2`，`v = ymax`。以下情况返回 `None`：
 
-- `bbox` 退化（`xmax <= xmin` 或 `ymax <= ymin`）
-- `bbox` 与图像完全无交集
-- **接触位置被图像边界截断**：`ymax` 落在画布最后一行附近，无法确认减速带底部是否完整可见。判定阈值建议留 1–2 px 余量
+- `bbox` 退化（`xmax <= xmin` 或 `ymax <= ymin`）、格式错误或含非有限值
+- `bbox` 不完全在画布内（含超出边界的截断框，如 `xmax = 2000`）
+- **接触位置被图像边界截断**：`ymax` 落在画布最后一行附近，无法确认减速带底部是否完整可见。当前留 2 px 余量
 - 接触点落在去畸变黑边区域内
 
-P1 前缘精定位失败时**回退到 P0**，不返回 `None`（除非 P0 本身也无效）。该回退策略已确认。
+可选参数 `method` 默认 `"p0"`（仅底边中点）；`method="p1"` 启用前缘精定位（实现见 `detection/contact_point.py`）。P1 定位失败时**回退到 P0**，不返回 `None`（除非 P0 本身也无效）。该回退策略已确认。
 
 **为什么必须降到地面而不能用检测框中心**：减速带有高度，框中心落在凸起表面，不满足 `Z = 0` 的地面约束。实测一个高 70 px 的检测框，中心 `v = 755` 对应 `Y = 2.474 m`，底边 `v = 790` 对应 `Y = 2.148 m`，相差 **0.326 m**。这个偏差会随减速带高度和观测距离变化，无法用常数补偿，所以必须在几何上先降到地面接触点再测距。
 

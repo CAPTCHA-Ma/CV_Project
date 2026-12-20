@@ -2,7 +2,7 @@
 
 项目计划使用 OpenCV 采集单目视频并对图像去畸变，再用 YOLO26n 检测减速带。以检测框底边中点近似减速带与地面的接触点，通过逆单应性变换计算它相对支架前端的前向距离和地面直线距离，单位为米。
 
-目前已完成标定、去畸变、接触点提取和几何测距，`main.py` 可用模拟检测结果跑通主循环；检测模型和可视化尚未接入。
+目前已完成标定、去畸变、接触点提取、几何测距、目标关联、按目标滤波和结果可视化，`main.py` 可用模拟检测结果跑通主循环；检测模型（#8）尚未接入，接好后把 `pipeline.detection` 改成 `model` 即可。
 
 ## 快速开始
 
@@ -29,8 +29,13 @@ python main.py --mode camera
 | `--source SRC` | 覆盖 `camera.source`，`0` 为默认摄像头，也可填视频文件路径 |
 | `--max-frames N` | 覆盖 `run.max_frames`，`0` 表示不限帧数 |
 | `--no-display` | 不弹窗，用于无人值守运行和 CI |
+| `--no-log` | 不写 `outputs/` 下的实验记录 CSV |
 
-运行时配置都在 [configs/system.yaml](configs/system.yaml)：相机来源、采集分辨率、运行模式、接触点方法、最大测距范围。标定参数在 `configs/camera.yaml` 和 `configs/ground.yaml`，两者分辨率必须一致。
+运行时配置都在 [configs/system.yaml](configs/system.yaml)：相机来源、采集分辨率、运行模式、检测来源（`simulated` / `model`）、接触点方法、最大测距范围，以及目标关联（`iou_threshold`、`max_age`）和滤波（`alpha`）参数。标定参数在 `configs/camera.yaml` 和 `configs/ground.yaml`，两者分辨率必须一致。
+
+每次运行会在 `outputs/` 下生成一个 `pipeline_<时间戳>.csv`，逐检测记录时间戳、帧号、`track_id`、原始与滤波后的距离、有效标记和模块耗时；该目录已在 `.gitignore` 中忽略。
+
+画面上的叠加层（`visualization/renderer.py`）会画出检测框、置信度、接触点、前向与地面直线距离和 FPS；无效距离显示为红框加 `distance: invalid`，不会被静默省略。
 
 测试：
 

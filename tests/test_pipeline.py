@@ -10,9 +10,11 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import numpy as np
 import yaml
 
 from camera.capture import FrameSource
+from experiments.pipeline_logger import PipelineLogger
 from main import (
     load_system_config,
     process_frame,
@@ -20,6 +22,9 @@ from main import (
     simulated_detections,
     synthetic_frame,
 )
+from tracking.distance_filter import DistanceFilter
+from tracking.tracker import Tracker, iou
+from visualization.renderer import render
 
 IMAGE_SIZE_WH = (1920, 1080)
 DOCUMENTED_BBOX = (700.0, 720.0, 1220.0, 790.0)
@@ -128,11 +133,13 @@ class LoopTests(unittest.TestCase):
     def test_simulate_loop_stops_at_max_frames(self):
         config = load_system_config()
         config["max_frames"] = 3
+        config["log"] = False
         self.assertEqual(run_pipeline(config, display=False), 3)
 
     def test_simulate_loop_produces_results_every_frame(self):
         config = load_system_config()
         config["max_frames"] = 1
+        config["log"] = False
         self.assertEqual(run_pipeline(config, display=False), 1)
 
 
@@ -149,6 +156,172 @@ class FrameSourceTests(unittest.TestCase):
     def test_non_positive_size_rejected(self):
         with self.assertRaises(ValueError):
             FrameSource(0, (0, 1080))
+
+
+class TrackerTests(unittest.TestCase):
+    def test_same_target_keeps_its_id(self):
+        tracker = Tracker()
+        first = tracker.associate([{"bbox": DOCUMENTED_BBOX}])
+        second = tracker.associate([{"bbox": (706.0, 722.0, 1224.0, 792.0)}])
+        self.assertEqual(first[0]["track_id"], second[0]["track_id"])
+
+    def test_two_targets_get_different_ids(self):
+        results = Tracker().associate(
+            [{"bbox": DOCUMENTED_BBOX}, {"bbox": ABOVE_HORIZON_BBOX}]
+        )
+        self.assertEqual(len({result["track_id"] for result in results}), 2)
+
+    def test_short_miss_keeps_identity(self):
+        tracker = Tracker(max_age=2)
+        track_id = tracker.associate([{"bbox": DOCUMENTED_BBOX}])[0]["track_id"]
+        self.assertEqual(tracker.associate([]), [])
+        self.assertEqual(tracker.associate([]), [])
+        self.assertEqual(
+            tracker.associate([{"bbox": DOCUMENTED_BBOX}])[0]["track_id"], track_id
+        )
+
+    def test_long_miss_drops_the_track(self):
+        tracker = Tracker(max_age=1)
+        first = tracker.associate([{"bbox": DOCUMENTED_BBOX}])[0]["track_id"]
+        tracker.associate([])
+        tracker.associate([])
+        self.assertEqual(tracker.active_ids, ())
+        self.assertNotEqual(
+            tracker.associate([{"bbox": DOCUMENTED_BBOX}])[0]["track_id"], first
+        )
+
+    def test_disjoint_boxes_have_no_overlap(self):
+        self.assertEqual(iou(DOCUMENTED_BBOX, ABOVE_HORIZON_BBOX), 0.0)
+
+
+class DistanceFilterTests(unittest.TestCase):
+    def test_invalid_distance_returns_none_and_keeps_state(self):
+        filtering = DistanceFilter(alpha=0.5)
+        filtering.begin_frame()
+        seed = filtering.filter_distance(1, {"forward": 2.0})
+        self.assertAlmostEqual(seed["forward"], 2.0)
+        self.assertIsNone(filtering.filter_distance(1, None))
+        filtering.end_frame()
+        filtering.begin_frame()
+        smoothed = filtering.filter_distance(1, {"forward": 4.0})
+        self.assertAlmostEqual(smoothed["forward"], 3.0)
+
+    def test_states_are_independent(self):
+        filtering = DistanceFilter(alpha=0.5)
+        filtering.begin_frame()
+        filtering.filter_distance(1, {"forward": 2.0})
+        filtering.filter_distance(2, {"forward": 8.0})
+        filtering.begin_frame()
+        filtering.filter_distance(1, {"forward": 4.0})
+        self.assertAlmostEqual(filtering.filter_distance(2, {"forward": 8.0})["forward"], 8.0)
+
+    def test_state_expires_after_max_age(self):
+        filtering = DistanceFilter(alpha=0.5, max_age=1)
+        filtering.begin_frame()
+        filtering.filter_distance(1, {"forward": 2.0})
+        filtering.end_frame()
+        for _ in range(3):
+            filtering.begin_frame()
+            filtering.end_frame()
+        filtering.begin_frame()
+        self.assertAlmostEqual(filtering.filter_distance(1, {"forward": 6.0})["forward"], 6.0)
+
+    def test_alpha_out_of_range_rejected(self):
+        with self.assertRaises(ValueError):
+            DistanceFilter(alpha=0.0)
+
+
+class RendererTests(unittest.TestCase):
+    def test_valid_result_is_drawn(self):
+        frame = build_frame()
+        before = frame.copy()
+        result = {
+            "track_id": 1,
+            "class_name": "speed_bump",
+            "confidence": 0.9,
+            "bbox": DOCUMENTED_BBOX,
+            "contact": (960.0, 790.0),
+            "distance": {"forward": 2.148, "ground": 2.173, "lateral": 0.327},
+        }
+        output = render(frame, [result], 25.0)
+        self.assertEqual(output.shape, (IMAGE_SIZE_WH[1], IMAGE_SIZE_WH[0], 3))
+        self.assertFalse(np.array_equal(output, before))
+
+    def test_invalid_distance_still_draws(self):
+        frame = build_frame()
+        before = frame.copy()
+        result = {
+            "track_id": 2,
+            "class_name": "speed_bump",
+            "confidence": 0.4,
+            "bbox": ABOVE_HORIZON_BBOX,
+            "contact": None,
+            "distance": None,
+        }
+        output = render(frame, [result])
+        self.assertFalse(np.array_equal(output, before))
+
+    def test_empty_results_still_show_fps(self):
+        frame = build_frame()
+        before = frame.copy()
+        self.assertFalse(np.array_equal(render(frame, [], 30.0), before))
+
+
+class SecondStagePipelineTests(unittest.TestCase):
+    def test_no_detections_is_not_an_error(self):
+        rectified, results = process_frame(build_frame(), simulated_detections([]))
+        self.assertEqual(results, [])
+        self.assertEqual(rectified.shape, (IMAGE_SIZE_WH[1], IMAGE_SIZE_WH[0], 3))
+
+    def test_track_state_survives_across_frames(self):
+        tracker = Tracker()
+        filtering = DistanceFilter()
+        filtering.begin_frame()
+        _, first = process_frame(
+            build_frame(), simulated_detections([DOCUMENTED_BBOX]), tracker, filtering
+        )
+        filtering.end_frame()
+        filtering.begin_frame()
+        _, second = process_frame(
+            build_frame(), simulated_detections([DOCUMENTED_BBOX]), tracker, filtering
+        )
+        self.assertEqual(first[0]["track_id"], second[0]["track_id"])
+        self.assertAlmostEqual(second[0]["raw_distance"]["forward"], 2.148, places=3)
+        self.assertAlmostEqual(second[0]["distance"]["forward"], 2.148, places=3)
+
+    def test_invalid_distance_is_not_smoothed_into_a_number(self):
+        filtering = DistanceFilter()
+        filtering.begin_frame()
+        _, results = process_frame(
+            build_frame(), simulated_detections([ABOVE_HORIZON_BBOX]), Tracker(), filtering
+        )
+        self.assertIsNone(results[0]["raw_distance"])
+        self.assertIsNone(results[0]["distance"])
+
+
+class LoggerTests(unittest.TestCase):
+    def test_header_and_row_are_written(self):
+        with tempfile.TemporaryDirectory() as directory:
+            with PipelineLogger(directory) as logger:
+                logger.log(
+                    1,
+                    [
+                        {
+                            "track_id": 1,
+                            "class_name": "speed_bump",
+                            "confidence": 0.9,
+                            "bbox": DOCUMENTED_BBOX,
+                            "contact": (960.0, 790.0),
+                            "raw_distance": {"forward": 2.1, "ground": 2.2, "lateral": 0.3},
+                            "distance": {"forward": 2.1, "ground": 2.2, "lateral": 0.3},
+                        }
+                    ],
+                    {"detect_ms": 1.0, "total_ms": 2.0},
+                )
+            rows = logger.path.read_text(encoding="utf-8").strip().splitlines()
+            self.assertEqual(len(rows), 2)
+            self.assertIn("forward_raw", rows[0])
+            self.assertIn("speed_bump", rows[1])
 
 
 if __name__ == "__main__":

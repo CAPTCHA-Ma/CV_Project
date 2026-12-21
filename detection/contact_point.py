@@ -47,6 +47,9 @@ _CLUSTER_V_TOLERANCE_PX = 6.0
 _CLUSTER_SLOPE_TOLERANCE = 0.15
 _REFINE_TOLERANCE_PX = 2.0
 
+# Same kernel as cv2.GaussianBlur(..., (5, 5), 0), applied via sepFilter2D.
+_GAUSSIAN_KERNEL_5 = cv2.getGaussianKernel(5, 0)
+
 
 @lru_cache(maxsize=1)
 def _default_camera():
@@ -171,7 +174,12 @@ def _front_edge_line(frame, bbox):
         gray = cv2.cvtColor(roi, cv2.COLOR_BGR2GRAY)
     else:
         gray = roi
-    gray = cv2.GaussianBlur(gray, (5, 5), 0)
+    # Use an explicit separable Gaussian filter instead of cv2.GaussianBlur:
+    # OpenCV 4.13's GaussianBlur intermittently raises "Unknown C++ exception"
+    # under multithreading on this platform.  sepFilter2D with the same
+    # kernel is deterministic and agrees within 1 gray level.
+    kernel = _GAUSSIAN_KERNEL_5
+    gray = cv2.sepFilter2D(gray, -1, kernel, kernel)
     edges = cv2.Canny(gray, _CANNY_LOW, _CANNY_HIGH)
     if not edges.any():
         return None

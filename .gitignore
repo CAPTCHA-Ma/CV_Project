@@ -9,6 +9,7 @@ outputs/
 *.avi
 
 /tools/
+/outputs/
 
 __pycache__/
 *.py[cod]

@@ -1,4 +1,4 @@
-# Runtime configuration for main.py (issue #6).
+# Runtime configuration for main.py (issue #6, #9).
 # Calibration parameters live in camera.yaml and ground.yaml; this file only
 # controls how the pipeline is driven.
 
@@ -11,10 +11,20 @@ run:
   mode: simulate # simulate: synthetic frames + simulated detections; camera: real capture
   max_frames: 5 # 0 = run until the source ends
   display: true # false for unattended runs and CI
+  log: true # write one CSV per run
+  log_dir: outputs # ignored by git; keep it local
 
 pipeline:
+  detection: simulated # simulated | model (#8 delivers detection.detector)
   contact_method: p0 # p0 = bottom-centre, p1 = front-edge refinement
   max_range_m: 10.0 # distances beyond this are reported as invalid (docs/interface.md)
+
+tracking:
+  iou_threshold: 0.3 # associate() matches a detection to a track above this IoU
+  max_age: 5 # frames a track survives without a detection before it is dropped
+
+filter:
+  alpha: 0.5 # per-track EMA weight of the newest measurement, 0 < alpha <= 1
 
 simulation:
   # Replaces ① and ③ until #6/#8 land. bbox is xyxy in the rectified canvas.

@@ -1,0 +1,25 @@
+# Runtime configuration for main.py (issue #6).
+# Calibration parameters live in camera.yaml and ground.yaml; this file only
+# controls how the pipeline is driven.
+
+camera:
+  source: 0 # 0 = default webcam, or a video file path
+  # Must equal image_size_wh in camera.yaml. undistort() never rescales frames.
+  image_size_wh: [1920, 1080]
+
+run:
+  mode: simulate # simulate: synthetic frames + simulated detections; camera: real capture
+  max_frames: 5 # 0 = run until the source ends
+  display: true # false for unattended runs and CI
+
+pipeline:
+  contact_method: p0 # p0 = bottom-centre, p1 = front-edge refinement
+  max_range_m: 10.0 # distances beyond this are reported as invalid (docs/interface.md)
+
+simulation:
+  # Replaces ① and ③ until #6/#8 land. bbox is xyxy in the rectified canvas.
+  # The first box matches the worked example in docs/interface.md; the second
+  # sits above the horizon so the invalid branch stays covered.
+  detections:
+    - [700.0, 720.0, 1220.0, 790.0]
+    - [800.0, 400.0, 1100.0, 450.0]

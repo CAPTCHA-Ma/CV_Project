@@ -6,3 +6,6 @@ scipy
 
 # Dataset verification
 Pillow
+
+# Tests
+pytest

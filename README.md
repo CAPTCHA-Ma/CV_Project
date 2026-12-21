@@ -2,9 +2,49 @@
 
 项目计划使用 OpenCV 采集单目视频并对图像去畸变，再用 YOLO26n 检测减速带。以检测框底边中点近似减速带与地面的接触点，通过逆单应性变换计算它相对支架前端中心的前向距离和地面直线距离，单位为米。当前安装下，相机光心垂足与支架前端中心在允许误差内视为重合，测距和真值采集使用同一原点。
 
+目前已实现相机标定、去畸变、接触点提取和几何测距。`main.py` 使用模拟检测结果运行主循环，尚未接入实时检测模型和结果叠加显示。
+
+## 快速开始
+
+推荐使用 Python 3.12，在仓库根目录安装依赖。
+
+```bash
+python -m pip install -r requirements.txt
+```
+
+模拟模式使用合成帧和配置文件中的固定检测框，无需相机。
+
+```bash
+python main.py
+```
+
+相机模式读取真实画面，仍使用模拟检测框。输入分辨率必须符合 `camera.image_size_wh`。
+
+```bash
+python main.py --mode camera
+```
+
+| 参数 | 说明 |
+| --- | --- |
+| `--config PATH` | 系统配置文件，默认 `configs/system.yaml` |
+| `--mode camera\|simulate` | 覆盖 `run.mode` |
+| `--source SRC` | 覆盖 `camera.source`，`0` 为默认摄像头，也可填视频文件路径 |
+| `--max-frames N` | 覆盖 `run.max_frames`，`0` 表示不限帧数 |
+| `--no-display` | 不弹窗，用于无人值守运行和 CI |
+
+[configs/system.yaml](configs/system.yaml) 控制相机来源、采集分辨率、运行模式、接触点方法、最大测距范围。标定参数在 `configs/camera.yaml` 和 `configs/ground.yaml`，两者分辨率必须一致。
+
+在仓库根目录运行测试。
+
+```bash
+python -m pytest tests
+```
+
+## 标定与数据准备
+
 目前支持从稳像视频中抽帧、YOLOv4 预标注、标注校验、按视频划分数据集，以及外部数据清洗与裁剪增强。
 
-当前标定要求采集 **1920×1080 原始帧**。去畸变后保持相同尺寸，测距使用 `configs/camera.yaml` 中的 `rectification.P`。使用 Python 3.12 运行 `py -3.12 -m pip install -r requirements.txt` 安装标定依赖。为复现实验，`calibration/fixtures/` 保留固定的标定原图和地面测点，复算命令见[标定文档](docs/calibration.md)。
+当前标定要求采集 **1920×1080 原始帧**。去畸变后保持相同尺寸，测距使用 `configs/camera.yaml` 中的 `rectification.P`。为复现实验，`calibration/fixtures/` 保留固定的标定原图和地面测点，复算命令见[标定文档](docs/calibration.md)。
 
 两套独立数据的构建方法、分组与质检见[数据集说明](docs/dataset.md)。
 
@@ -13,8 +53,8 @@
 在仓库根目录使用 Python 3.12、OpenCV 和 NumPy。扫描默认读取 `data/stabilized/` 下的视频，并使用 `weights/yolov4/detector.cfg` 和 `weights/yolov4/detector.weights`。如果已有不同文件名的 YOLOv4 模型，通过 `--cfg` 和 `--weights` 指定文件即可。
 
 ```powershell
-py -3.12 scripts/extract_frames.py scan
-py -3.12 scripts/extract_frames.py extract
+python scripts/extract_frames.py scan
+python scripts/extract_frames.py extract
 ```
 
 1. `scan` 每秒检测 2 帧，保存各采样点的减速带分数到 `data/candidates/scan.csv`。可用 `scan 视频目录 --cfg 模型.cfg --weights 模型.weights --class-id 1` 指定其他输入。这里的类别 1 对应YOLOv4 两类模型中的 speedbump。
@@ -24,7 +64,7 @@ py -3.12 scripts/extract_frames.py extract
 已有扫描记录时可直接调整参数重新导出。为保护标注结果，请指定空目录。重新扫描时两个命令需用 `--scan` 指向同一个新 CSV。
 
 ```powershell
-py -3.12 scripts/extract_frames.py extract --conf 0.35 --fps 8 -o data/candidates/dense
+python scripts/extract_frames.py extract --conf 0.35 --fps 8 -o data/candidates/dense
 ```
 
 ## 批量预标注
@@ -32,7 +72,7 @@ py -3.12 scripts/extract_frames.py extract --conf 0.35 --fps 8 -o data/candidate
 在仓库根目录运行以下命令。第一个路径是输入图片目录，`-o` 指向新的输出目录。默认模型目录为 `weights/yolov4/`，可用 `--model-dir` 更换。请在该目录准备 Windows 版 Darknet 的 `darknet.exe`、运行所需的 DLL、`data/labels/`、`detector.cfg`、`detector.weights` 和 `obj.names`。类别文件的两行依次为 `person`、`speedbump`。配置、权重和类别文件也可分别通过 `--cfg`、`--weights`、`--names` 指定。
 
 ```powershell
-py -3.12 scripts/prelabel.py data/candidates/selected/images -o data/prelabel --conf 0.25
+python scripts/prelabel.py data/candidates/selected/images -o data/prelabel --conf 0.25
 ```
 
 在 YOLO Label 中点击 **Open Files**，选择 `data/prelabel/images/` 和 `data/prelabel/classes.txt`。图片和同名 TXT 放在一起，原图不带框。脚本只保留预标注模型检出的减速带，把类别 1 转为 0。每行依次为类别编号、归一化中心横坐标、中心纵坐标、宽度、高度。

@@ -1,0 +1,5 @@
+# Optional detector, evaluation and training dependencies
+-r requirements.txt
+torch>=2.9
+ultralytics==8.4.236
+Pillow

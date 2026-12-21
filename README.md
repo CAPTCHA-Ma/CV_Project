@@ -2,7 +2,7 @@
 
 项目计划使用 OpenCV 采集单目视频并对图像去畸变，再用 YOLO26n 检测减速带。以检测框底边中点近似减速带与地面的接触点，通过逆单应性变换计算它相对支架前端的前向距离和地面直线距离，单位为米。
 
-目前已完成标定、去畸变、接触点提取和几何测距，`main.py` 可用模拟检测结果跑通主循环；检测模型和可视化尚未接入。
+当前 `main.py` 使用模拟检测结果验证标定、去畸变、接触点提取和几何测距。真实模型可通过独立入口运行，详见[检测与评估](docs/detection.md)。
 
 ## 快速开始
 
@@ -36,6 +36,15 @@ python main.py --mode camera
 
 ```bash
 python -m pytest tests
+```
+
+## 实拍视频检测
+
+安装适配设备的 PyTorch 和检测依赖，将单类权重放入 `weights/best.pt`。下例使用已标定相机的原始视频，开启历史帧关联并显示前向距离。已校正视频请改用 `--rectified` 并去掉 `--measure`。
+
+```bash
+python -m pip install -r requirements-detection.txt
+python -m detection.video raw.mp4 --display --temporal --measure
 ```
 
 ## 目录说明

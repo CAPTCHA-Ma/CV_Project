@@ -1,5 +1,8 @@
 # Camera calibration and ground pose validation (Python 3.12).
 numpy
-opencv-python
+opencv-python<5
 PyYAML
 scipy
+
+# Dataset verification
+Pillow

@@ -1,0 +1,6 @@
+# 自采示例。构建脚本也会在输出目录生成独立的 dataset.yaml。
+train: ../datasets/speed_bump/images/train
+val: ../datasets/speed_bump/images/val
+test: ../datasets/speed_bump/images/test
+names:
+  0: speed_bump

@@ -3,3 +3,6 @@ numpy
 opencv-python
 PyYAML
 scipy
+
+# Tests
+pytest

@@ -8,6 +8,8 @@ outputs/
 *.mp4
 *.avi
 
+/tools/
+
 __pycache__/
 *.py[cod]
 .venv/

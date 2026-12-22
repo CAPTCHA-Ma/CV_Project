@@ -1,17 +1,18 @@
-"""Realtime entry point for the speed-bump measurement pipeline (issue #6).
+"""Realtime entry point for the speed-bump measurement pipeline (#6, #9).
 
-Each frame runs through the documented chain ①read_frame ②undistort
-④extract_contact_point ⑤pixel_to_ground ⑥calculate_distance.  Detection (③) and
-rendering (⑧) belong to #8 and #9 and are not implemented yet, so both modes
-replay the simulated detections from ``configs/system.yaml``.  Swapping in the
-real modules later should only replace :func:`simulated_detections`.
+Each frame runs through the documented chain ①read_frame ②undistort ③detect
+④extract_contact_point ⑤pixel_to_ground ⑥calculate_distance ⑦associate +
+filter_distance ⑧render.
 
-``simulate`` builds synthetic frames, so the loop runs without hardware.
-``camera`` also reads the real source through :class:`camera.capture.FrameSource`
-and is the mode that exercises resolution configuration and clean shutdown.
+``simulate`` builds synthetic frames and replays the detections from
+``configs/system.yaml``, so the whole loop runs without hardware.  ``camera``
+reads the real source through :class:`camera.capture.FrameSource`.  Setting
+``pipeline.detection: model`` switches ③ to ``detection.detector`` from #8;
+until that module exists the simulated source stays in place.
 """
 
 import argparse
+import time
 from pathlib import Path
 
 import cv2
@@ -21,8 +22,12 @@ import yaml
 from calibration.undistortion import undistort
 from camera.capture import FrameSource
 from detection.contact_point import extract_contact_point
+from experiments.pipeline_logger import PipelineLogger
 from measurement.distance import calculate_distance
 from measurement.homography import pixel_to_ground
+from tracking.distance_filter import DistanceFilter
+from tracking.tracker import Tracker
+from visualization.renderer import render
 
 DEFAULT_CONFIG = Path(__file__).resolve().parent / "configs" / "system.yaml"
 DEFAULT_IMAGE_SIZE_WH = (1920, 1080)
@@ -40,6 +45,8 @@ def load_system_config(path=DEFAULT_CONFIG):
     camera = raw.get("camera") or {}
     run = raw.get("run") or {}
     pipeline = raw.get("pipeline") or {}
+    tracking = raw.get("tracking") or {}
+    filtering = raw.get("filter") or {}
     simulation = raw.get("simulation") or {}
 
     config = {
@@ -50,8 +57,14 @@ def load_system_config(path=DEFAULT_CONFIG):
         "mode": str(run.get("mode", "simulate")),
         "max_frames": int(run.get("max_frames", 0)),
         "display": bool(run.get("display", True)),
+        "log": bool(run.get("log", True)),
+        "log_dir": str(run.get("log_dir", "outputs")),
+        "detection": str(pipeline.get("detection", "simulated")),
         "contact_method": str(pipeline.get("contact_method", "p0")),
         "max_range_m": float(pipeline.get("max_range_m", DEFAULT_MAX_RANGE_M)),
+        "iou_threshold": float(tracking.get("iou_threshold", 0.3)),
+        "max_age": int(tracking.get("max_age", 5)),
+        "filter_alpha": float(filtering.get("alpha", 0.5)),
         "detections": tuple(
             tuple(float(value) for value in box)
             for box in simulation.get("detections", DEFAULT_SIMULATION_DETECTIONS)
@@ -59,12 +72,16 @@ def load_system_config(path=DEFAULT_CONFIG):
     }
     if config["mode"] not in ("camera", "simulate"):
         raise ValueError("run.mode must be 'camera' or 'simulate'")
+    if config["detection"] not in ("simulated", "model"):
+        raise ValueError("pipeline.detection must be 'simulated' or 'model'")
     if config["contact_method"] not in ("p0", "p1"):
         raise ValueError("pipeline.contact_method must be 'p0' or 'p1'")
     if config["max_frames"] < 0:
         raise ValueError("run.max_frames must be >= 0")
     if config["max_range_m"] <= 0:
         raise ValueError("pipeline.max_range_m must be positive")
+    if config["max_age"] < 0:
+        raise ValueError("tracking.max_age must be >= 0")
     return config
 
 
@@ -86,31 +103,63 @@ def simulated_detections(bboxes):
     return detect
 
 
-def process_frame(frame, detect, max_range_m=DEFAULT_MAX_RANGE_M, contact_method="p0"):
-    """Run ②–⑥ on one raw frame.
+def build_detector(config):
+    """Pick the ③ implementation: repository detections or model detections."""
+    if config["detection"] == "simulated":
+        return simulated_detections(config["detections"])
+    try:
+        from detection.detector import detect
+    except ImportError as error:
+        raise ValueError(
+            "pipeline.detection=model requires detection.detector from #8"
+        ) from error
+    return detect
 
-    Returns ``(rectified, results)``; ``results`` holds one entry per detection
-    with ``contact`` and ``distance`` set to ``None`` when that stage is invalid.
+
+def process_frame(
+    frame,
+    detect,
+    tracker=None,
+    distance_filter=None,
+    max_range_m=DEFAULT_MAX_RANGE_M,
+    contact_method="p0",
+):
+    """Run ②–⑦ on one raw frame.
+
+    Returns ``(rectified, results)``; every result carries ``track_id``,
+    ``contact``, ``raw_distance`` and the filtered ``distance``.  A stage that
+    cannot produce a value reports ``None`` instead of raising, so one bad
+    target never hides the others.
     """
+    tracker = Tracker() if tracker is None else tracker
+    distance_filter = DistanceFilter() if distance_filter is None else distance_filter
     rectified = undistort(frame)
     results = []
-    for detection in detect(rectified):
+    for detection in tracker.associate(detect(rectified)):
         point = extract_contact_point(rectified, detection["bbox"], method=contact_method)
         ground = pixel_to_ground(*point, max_range_m=max_range_m) if point is not None else None
-        distance = calculate_distance(ground, max_range_m=max_range_m) if ground is not None else None
-        results.append({**detection, "contact": point, "distance": distance})
+        raw = calculate_distance(ground, max_range_m=max_range_m) if ground is not None else None
+        results.append(
+            {
+                **detection,
+                "contact": point,
+                "raw_distance": raw,
+                "distance": distance_filter.filter_distance(detection["track_id"], raw),
+            }
+        )
     return rectified, results
 
 
 def format_result(detection):
     """One log line per result.  Invalid distances are printed, never skipped."""
     bbox = "({:.0f}, {:.0f}, {:.0f}, {:.0f})".format(*detection["bbox"])
+    head = f"  #{detection.get('track_id', '-')} bbox={bbox}"
     if detection["distance"] is None:
-        return f"  bbox={bbox}  distance=invalid"
+        return f"{head}  distance=invalid"
     distance = detection["distance"]
     u, v = detection["contact"]
     return (
-        f"  bbox={bbox}  contact=({u:.0f}, {v:.0f})  "
+        f"{head}  contact=({u:.0f}, {v:.0f})  "
         f"forward={distance['forward']:.3f}m  "
         f"ground={distance['ground']:.3f}m  "
         f"lateral={distance['lateral']:.3f}m"
@@ -127,7 +176,7 @@ def run_pipeline(config, display=None):
     """Drive the frame loop until the limit is reached or the source ends."""
     show = config["display"] if display is None else display
     limit = config["max_frames"] or None
-    detect = simulated_detections(config["detections"])
+    detect = build_detector(config)
 
     try:
         if config["mode"] == "camera":
@@ -142,24 +191,68 @@ def run_pipeline(config, display=None):
 
 def _run_loop(read_frame, detect, config, limit, show):
     """Process frames from ``read_frame`` and return how many were handled."""
+    tracker = Tracker(config["iou_threshold"], config["max_age"])
+    distance_filter = DistanceFilter(config["filter_alpha"], config["max_age"])
+    logger = PipelineLogger(config["log_dir"]) if config["log"] else None
     processed = 0
-    while limit is None or processed < limit:
-        frame = read_frame()
-        if frame is None:
-            break
-        rectified, results = process_frame(
-            frame, detect, config["max_range_m"], config["contact_method"]
-        )
-        processed += 1
-        print(f"frame {processed}: {len(results)} detection(s)")
-        for detection in results:
-            print(format_result(detection))
-        if show:
-            cv2.imshow(WINDOW_NAME, rectified)
-            if cv2.waitKey(1) & 0xFF in EXIT_KEYS:
+    previous = None
+    try:
+        while limit is None or processed < limit:
+            frame = read_frame()
+            if frame is None:
                 break
+            started = time.perf_counter()
+            timings = {}
+            distance_filter.begin_frame()
+            rectified, results = process_frame(
+                frame,
+                _timed(detect, timings),
+                tracker,
+                distance_filter,
+                config["max_range_m"],
+                config["contact_method"],
+            )
+            distance_filter.end_frame()
+            processed += 1
+
+            now = time.perf_counter()
+            fps = None if previous is None else 1.0 / max(now - previous, 1e-9)
+            previous = now
+            for result in results:
+                result["fps"] = fps
+
+            render_started = time.perf_counter()
+            rendered = render(rectified, results, fps)
+            timings["render_ms"] = (time.perf_counter() - render_started) * 1000.0
+            timings["total_ms"] = (time.perf_counter() - started) * 1000.0
+            timings["measure_ms"] = max(0.0, timings["total_ms"] - timings.get("detect_ms", 0.0))
+
+            print(f"frame {processed}: {len(results)} detection(s)")
+            for result in results:
+                print(format_result(result))
+            if logger is not None:
+                logger.log(processed, results, timings)
+            if show:
+                cv2.imshow(WINDOW_NAME, rendered)
+                if cv2.waitKey(1) & 0xFF in EXIT_KEYS:
+                    break
+    finally:
+        if logger is not None:
+            logger.close()
     print(f"{processed} frame(s) processed")
     return processed
+
+
+def _timed(detect, timings):
+    """Wrap ``detect`` so its cost is recorded in ``timings['detect_ms']``."""
+
+    def wrapper(frame):
+        started = time.perf_counter()
+        detections = detect(frame)
+        timings["detect_ms"] = (time.perf_counter() - started) * 1000.0
+        return detections
+
+    return wrapper
 
 
 def main(argv=None):
@@ -169,6 +262,7 @@ def main(argv=None):
     parser.add_argument("--source", help="override camera.source (0 or a video path)")
     parser.add_argument("--max-frames", type=int, help="override run.max_frames, 0 = all")
     parser.add_argument("--no-display", action="store_true", help="do not open a window")
+    parser.add_argument("--no-log", action="store_true", help="do not write outputs/*.csv")
     args = parser.parse_args(argv)
 
     config = load_system_config(args.config)
@@ -178,6 +272,8 @@ def main(argv=None):
         config["source"] = int(args.source) if args.source.isdigit() else args.source
     if args.max_frames is not None:
         config["max_frames"] = args.max_frames
+    if args.no_log:
+        config["log"] = False
 
     try:
         run_pipeline(config, display=False if args.no_display else None)

@@ -63,6 +63,13 @@ def _error_scores(errors, apes):
     }
 
 
+def _has_detection(row):
+    """True for detection rows; frame rows for no-detection frames are blank."""
+    return any(
+        row.get(key) not in (None, "") for key in ("track_id", "class_name", "x1")
+    )
+
+
 def _column_scores(rows, truth, column):
     errors = []
     apes = []
@@ -128,14 +135,17 @@ def compute_metrics(rows, truth, jump_threshold=0.3):
     """Return a flat ``{metric: value}`` mapping, ``None`` when not computable."""
     first_rows = _first_rows(rows)
     frames = len(first_rows)
-    detections = len(rows)
-    frames_with_detection = sum(1 for row_set in _frames(rows) if row_set)
-    valid = sum(1 for row in rows if _float(row.get("forward")) is not None)
+    detection_rows = [row for row in rows if _has_detection(row)]
+    detections = len(detection_rows)
+    frames_with_detection = sum(
+        1 for row_set in _frames(rows) if any(_has_detection(row) for row in row_set)
+    )
+    valid = sum(1 for row in detection_rows if _float(row.get("forward")) is not None)
 
-    raw = _column_scores(rows, truth, "forward_raw")
-    filtered = _column_scores(rows, truth, "forward")
-    raw_jitter = _jitter(rows, "forward_raw", jump_threshold)
-    filtered_jitter = _jitter(rows, "forward", jump_threshold)
+    raw = _column_scores(detection_rows, truth, "forward_raw")
+    filtered = _column_scores(detection_rows, truth, "forward")
+    raw_jitter = _jitter(detection_rows, "forward_raw", jump_threshold)
+    filtered_jitter = _jitter(detection_rows, "forward", jump_threshold)
 
     timings = {}
     for key in ("stabilize_ms", "detect_ms", "measure_ms", "render_ms", "total_ms"):
@@ -182,7 +192,7 @@ def compute_metrics(rows, truth, jump_threshold=0.3):
         "filtered_jumps": filtered_jitter["jumps"],
         "fps": fps,
         "frame_interval_ms": interval,
-        "response_delay_frames": _response_delay(rows, truth),
+        "response_delay_frames": _response_delay(detection_rows, truth),
         **timings,
     }
     return metrics

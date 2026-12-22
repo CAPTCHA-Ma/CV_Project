@@ -1,0 +1,8 @@
+# 供实时入口 detect(frame) 使用，权重路径相对仓库根目录。
+weights: weights/best.pt
+imgsz: 960
+device: null  # 自动选择，或指定 cpu、"0"
+conf: 0.25
+temporal: false
+low: 0.10
+max_gap: 3

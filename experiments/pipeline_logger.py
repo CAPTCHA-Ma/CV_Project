@@ -32,6 +32,9 @@ FIELDS = (
     "measure_ms",
     "render_ms",
     "total_ms",
+    "stabilize_ms",
+    "calibrated_u",
+    "calibrated_v",
 )
 
 
@@ -52,6 +55,7 @@ class PipelineLogger:
         timestamp = datetime.now().isoformat(timespec="milliseconds")
         for result in results:
             contact = result.get("contact") or (None, None)
+            calibrated = result.get("calibrated_contact", contact) or (None, None)
             raw = result.get("raw_distance") or {}
             filtered = result.get("distance") or {}
             x1, y1, x2, y2 = result["bbox"]
@@ -75,6 +79,9 @@ class PipelineLogger:
                     "ground": _number(filtered.get("ground")),
                     "lateral": _number(filtered.get("lateral")),
                     "valid": int(result.get("distance") is not None),
+                    "calibrated_u": _number(calibrated[0]),
+                    "calibrated_v": _number(calibrated[1]),
+                    "stabilize_ms": _number(timings.get("stabilize_ms")),
                     "detect_ms": _number(timings.get("detect_ms")),
                     "measure_ms": _number(timings.get("measure_ms")),
                     "render_ms": _number(timings.get("render_ms")),

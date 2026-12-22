@@ -84,6 +84,12 @@ class ScoreTests(unittest.TestCase):
         metrics = compute_metrics(rows, truth)
         self.assertEqual(metrics["response_delay_frames"], 1)
 
+    def test_stabilize_timing_is_optional(self):
+        rows = [row(1, 2.0, 2.0)]
+        self.assertIsNone(compute_metrics(rows, {1: 2.0})["stabilize_ms_mean"])
+        rows[0]["stabilize_ms"] = "4.0"
+        self.assertAlmostEqual(compute_metrics(rows, {1: 2.0})["stabilize_ms_mean"], 4.0)
+
     def test_report_files_are_written(self):
         with tempfile.TemporaryDirectory() as directory:
             metrics = compute_metrics([row(1, 2.0, 2.0)], {1: 2.0})

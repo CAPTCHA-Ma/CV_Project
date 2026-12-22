@@ -15,12 +15,13 @@
 | 相机型号与采集分辨率 | 待填（约定 1920×1080） |
 | 标定参数版本 | `configs/camera.yaml` / `configs/ground.yaml`（记录提交号：待填） |
 | 检测模型版本 | 待填（#8 交付后填写 `weights/best.pt` 版本与置信度阈值） |
+| 稳像开关 | `pipeline.stabilize`（默认 `true`），本次实验取：待填；开关状态不同则耗时与坐标不可直接对比 |
 | 支架与相机高度、俯仰 | 待填 |
-| 距离定义 | 与真值一致：支架参考点到减速带**接触点**的前向距离，单位为米 |
+| 距离定义 | 与真值一致：支架参考点到减速带**接触点**的前向距离，单位为米。开启稳像时测距使用 `calibrated_contact`，日志中同时记录 `contact`（画布坐标）与 `calibrated_contact`（去畸变坐标），与真值对照统一取后者 |
 | 试场地与光照 | 待填 |
 | 减速带规格 | 待填（高度、宽度） |
 
-> 真值与系统输出的距离定义必须用同一个参考点。几何模块的手动验证口径见 `docs/measurement.md`（#4），两者不要混用不同的参考点。
+> 真值与系统输出的距离定义必须用同一个参考点。几何模块的手动验证口径见 `docs/measurement.md`（#4），两者不要混用不同的参考点。稳像开启后 `bbox` 相对检测器输入画布而非去畸变画布（见 `docs/interface.md`），因此取点必须用 `calibrated_contact`，不能拿 `contact` 直接送 `pixel_to_ground`。
 
 ## 3. 真值采集方法
 
@@ -69,7 +70,7 @@ python -m experiments.error_analysis --log outputs/dynamic_close_in_truth/pipeli
 | 跳变次数 | 相邻帧变化超过阈值（默认 0.3 m）的次数 |
 | 响应延迟 | 滤波后首次进入"最终真值 ±10%"比原始值晚的帧数 |
 | FPS | 由日志 `timestamp` 推算的实际处理帧率 |
-| 分阶段耗时 | `detect_ms`、`measure_ms`、`render_ms`、`total_ms` 的均值与 p95 |
+| 分阶段耗时 | `stabilize_ms`、`detect_ms`、`measure_ms`、`render_ms`、`total_ms` 的均值与 p95 |
 | 端到端延迟 | 帧被采集到结果输出的时间。当前日志无采集侧时间戳，暂以 `total_ms` 表示处理耗时，端到端延迟待补 |
 
 ## 6. 结果
@@ -104,6 +105,7 @@ python -m experiments.error_analysis --log outputs/dynamic_close_in_truth/pipeli
 | 指标 | 数值 |
 | --- | --- |
 | FPS | 待填 |
+| stabilize 均值 / p95 (ms) | 待填（未开启稳像时记 0） |
 | detect 均值 / p95 (ms) | 待填 |
 | measure 均值 / p95 (ms) | 待填 |
 | render 均值 / p95 (ms) | 待填 |
@@ -120,4 +122,5 @@ python -m experiments.error_analysis --log outputs/dynamic_close_in_truth/pipeli
 
 - 先确认 `configs/camera.yaml` 与 `configs/ground.yaml` 的版本与本次实验一致，否则距离基准会漂移。
 - 检测模型（#8）未接入时，`pipeline.detection` 为 `simulated`，此时脚本只能验证链路与统计口径，**不可作为精度结论**。
+- 每轮实验都要记录 `pipeline.stabilize` 的取值：开启时多出 `stabilize_ms`，且测距走 `calibrated_contact`；同一组对比必须在相同开关状态下采集。
 - 真值表与日志的 `frame` 必须来自同一段视频的同一编号起点。

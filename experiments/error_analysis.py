@@ -138,7 +138,7 @@ def compute_metrics(rows, truth, jump_threshold=0.3):
     filtered_jitter = _jitter(rows, "forward", jump_threshold)
 
     timings = {}
-    for key in ("detect_ms", "measure_ms", "render_ms", "total_ms"):
+    for key in ("stabilize_ms", "detect_ms", "measure_ms", "render_ms", "total_ms"):
         values = [value for value in (_float(row.get(key)) for row in first_rows) if value is not None]
         timings[f"{key}_mean"] = _mean(values)
         timings[f"{key}_p95"] = _percentile(values, 0.95)
@@ -247,6 +247,8 @@ def format_summary(metrics, log_path="", truth_path="", jump_threshold=0.3):
         "| --- | --- |",
         f"| 帧率 (FPS) | {_format(metrics['fps'], 1)} |",
         f"| 平均帧间隔 (ms) | {_format(metrics['frame_interval_ms'], 1)} |",
+        f"| stabilize 均值 / p95 (ms) | {_format(metrics['stabilize_ms_mean'], 2)} / "
+        f"{_format(metrics['stabilize_ms_p95'], 2)} |",
         f"| detect 均值 / p95 (ms) | {_format(metrics['detect_ms_mean'], 2)} / "
         f"{_format(metrics['detect_ms_p95'], 2)} |",
         f"| measure 均值 / p95 (ms) | {_format(metrics['measure_ms_mean'], 2)} / "

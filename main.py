@@ -76,8 +76,8 @@ def load_system_config(path=DEFAULT_CONFIG):
         raise ValueError("run.mode must be 'camera' or 'simulate'")
     if config["detection"] not in ("simulated", "model"):
         raise ValueError("pipeline.detection must be 'simulated' or 'model'")
-    if config["contact_method"] not in ("p0", "p1"):
-        raise ValueError("pipeline.contact_method must be 'p0' or 'p1'")
+    if config["contact_method"] not in ("p0", "p1", "center"):
+        raise ValueError("pipeline.contact_method must be 'p0', 'p1', or 'center'")
     if config["max_frames"] < 0:
         raise ValueError("run.max_frames must be >= 0")
     if config["max_range_m"] <= 0:

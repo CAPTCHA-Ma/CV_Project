@@ -41,7 +41,7 @@ def stabilized_stream(detector, seq, lookahead, stabilize):
             yield index, frame, results, ms, mapping, stabilize_ms
 
 
-def annotate(frame, results, measure, mapping=FrameMap()):
+def annotate(frame, results, measure, mapping=FrameMap(), contact_method="center"):
     if measure:
         from measurement.homography import pixel_to_ground
         from measurement.distance import calculate_distance
@@ -50,7 +50,9 @@ def annotate(frame, results, measure, mapping=FrameMap()):
         x, y, r, b = (round(v) for v in det["bbox"])
         text = f"bump {det['confidence']:.2f}"
         if measure:
-            point, calibrated = mapping.contacts(frame, det["bbox"], method="p0")
+            point, calibrated = mapping.contacts(
+                frame, det["bbox"], method=contact_method
+            )
             xy = pixel_to_ground(*calibrated) if calibrated is not None else None
             dist = calculate_distance(xy) if xy is not None else None
             det.update(contact=point, calibrated_contact=calibrated, distance=dist)
@@ -99,7 +101,7 @@ def run(a):
         stabilize = not a.rectified if a.stabilize is None else a.stabilize
         stream = stabilized_stream(detector, seq, a.lookahead, stabilize)
         for i, frame, results, ms, mapping, stabilize_ms in stream:
-            annotated = annotate(frame, results, a.measure, mapping)
+            annotated = annotate(frame, results, a.measure, mapping, a.contact_method)
             if a.output:
                 if writer is None:
                     if not 0 < fps < 1000:
@@ -150,6 +152,12 @@ if __name__ == "__main__":
     )
     parser.add_argument(
         "--measure", action="store_true", help="仅用于符合标定的原始相机画面"
+    )
+    parser.add_argument(
+        "--contact-method",
+        choices=("p0", "center", "p1"),
+        default="center",
+        help="测距参考点：p0 底边中点、center 框对角线中点、p1 前缘精定位",
     )
     parser.add_argument("--output", type=Path, help="保存标框 MP4")
     parser.add_argument("--display", action="store_true")

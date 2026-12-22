@@ -79,6 +79,13 @@ class FrameMap:
             and hi[1] <= h - 1 - TRUNCATION_MARGIN_PX
         ):
             return None, None
+        if method == "center":
+            center_display = ((x + r) / 2.0, (y + b) / 2.0)
+            calibrated = self.calibrated([center_display], (w, h))[0]
+            u, v = float(calibrated[0]), float(calibrated[1])
+            if not is_measurable(_camera(), u, v):
+                return None, None
+            return center_display, (u, v)
         if method == "p1":
             refined = extract_front_edge_point(rectified, (*lo, *hi))
             if refined is not None:

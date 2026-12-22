@@ -2,6 +2,8 @@
 
 import argparse
 import math
+import hashlib
+import yaml
 from pathlib import Path
 from PIL import Image
 
@@ -27,13 +29,13 @@ def check_label(path):
     return len(boxes)
 
 
-def pairs(source):
+def pairs(source, labels_dir=None):
     images = sorted(
         p
         for p in source.iterdir()
         if p.suffix.lower() in {".jpg", ".jpeg", ".png", ".bmp"}
     )
-    labels = {p.stem: p for p in source.glob("*.txt")}
+    labels = {p.stem: p for p in (labels_dir or source).glob("*.txt")}
     stems = {p.stem for p in images}
     if not images or len(stems) != len(images) or stems != labels.keys():
         raise ValueError(
@@ -52,7 +54,35 @@ def audit(source):
     return len(counts), counts.count(0), sum(counts)
 
 
+def audit_dataset(root):
+    """按划分、文件名、图像及标签内容生成可跨目录复核的数据版本指纹。"""
+    config = yaml.safe_load((root / "dataset.yaml").read_text(encoding="utf-8"))
+    splits = ["train", "val"] + (["test"] if config.get("test") else [])
+    version = hashlib.sha256()
+    summary = {}
+    for split in splits:
+        counts = []
+        for image, label in pairs(root / "images" / split, root / "labels" / split):
+            counts.append(check_label(label))
+            version.update(f"{split}/{image.name}\n".encode())
+            version.update(hashlib.sha256(image.read_bytes()).digest())
+            text = label.read_text(encoding="utf-8-sig").strip()
+            version.update(hashlib.sha256(text.encode()).digest())
+        summary[split] = (len(counts), counts.count(0), sum(counts))
+    return summary, version.hexdigest()
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("source", type=Path)
-    print("图片 %d，空标签 %d，框 %d" % audit(parser.parse_args().source))
+    parser.add_argument(
+        "--dataset", action="store_true", help="核对构建后的标准 images/labels 目录"
+    )
+    args = parser.parse_args()
+    if args.dataset:
+        summary, version = audit_dataset(args.source)
+        for split, values in summary.items():
+            print(split, "图片 %d，空标签 %d，框 %d" % values)
+        print("SHA256", version)
+    else:
+        print("图片 %d，空标签 %d，框 %d" % audit(args.source))

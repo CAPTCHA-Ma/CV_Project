@@ -43,9 +43,15 @@ class Detector:
             weights = Path(weights).resolve()
             if not weights.is_file():
                 raise FileNotFoundError(f"请提供单类检测权重 {weights}")
-            from ultralytics import YOLO
+            # Ultralytics 导入会全局禁用 OpenCV 并行，保留调用方的稳像线程设置。
+            threads = cv2.getNumThreads()
+            try:
+                from ultralytics import YOLO
 
-            model = YOLO(str(weights))
+                model = YOLO(str(weights))
+            finally:
+                if cv2.getNumThreads() != threads:
+                    cv2.setNumThreads(threads)
         if model.task != "detect" or model.names != {0: "speed_bump"}:
             raise ValueError("需要类别 0 为 speed_bump 的单类检测模型")
         self.model = model

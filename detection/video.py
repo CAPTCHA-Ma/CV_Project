@@ -2,12 +2,15 @@
 
 import argparse
 import json
+from collections import deque
+from contextlib import closing
 from pathlib import Path
 
 import cv2
 
 from calibration.undistortion import Undistorter
 from .detector import DEFAULT_WEIGHTS, Detector
+from .stabilization import FrameMap, prepare_frames
 
 
 def frames(cap, rectified, limit):
@@ -21,9 +24,25 @@ def frames(cap, rectified, limit):
         n += 1
 
 
-def annotate(frame, results, measure):
+def stabilized_stream(detector, seq, lookahead, stabilize):
+    # YOLO 的前视会延迟输出，始终按帧号配对，避免使用最新帧的位移场。
+    pending = deque()
+    with closing(prepare_frames(seq, stabilize)) as stream:
+
+        def inputs():
+            for index, prepared in enumerate(stream):
+                pending.append((index, prepared.mapping, prepared.stabilize_ms))
+                yield prepared.image
+
+        for index, frame, results, ms in detector.stream(inputs(), lookahead):
+            n, mapping, stabilize_ms = pending.popleft()
+            if n != index:
+                raise RuntimeError("稳像和检测的帧号不一致")
+            yield index, frame, results, ms, mapping, stabilize_ms
+
+
+def annotate(frame, results, measure, mapping=FrameMap()):
     if measure:
-        from detection.contact_point import extract_contact_point
         from measurement.homography import pixel_to_ground
         from measurement.distance import calculate_distance
     canvas = frame.copy()
@@ -31,10 +50,10 @@ def annotate(frame, results, measure):
         x, y, r, b = (round(v) for v in det["bbox"])
         text = f"bump {det['confidence']:.2f}"
         if measure:
-            point = extract_contact_point(frame, det["bbox"], method="p0")
-            xy = pixel_to_ground(*point) if point is not None else None
+            point, calibrated = mapping.contacts(frame, det["bbox"], method="p0")
+            xy = pixel_to_ground(*calibrated) if calibrated is not None else None
             dist = calculate_distance(xy) if xy is not None else None
-            det.update(contact=point, distance=dist)
+            det.update(contact=point, calibrated_contact=calibrated, distance=dist)
             if point is not None:
                 cv2.circle(canvas, tuple(map(round, point)), 5, (0, 145, 255), -1)
             text += f"  {dist['forward']:.2f} m" if dist else "  invalid"
@@ -67,19 +86,22 @@ def run(a):
     source = int(a.source) if a.source.isdecimal() else a.source
     cap = cv2.VideoCapture(source)
     writer = None
+    stream = None
     if isinstance(source, int):
         cap.set(cv2.CAP_PROP_FRAME_WIDTH, 1920)
         cap.set(cv2.CAP_PROP_FRAME_HEIGHT, 1080)
     try:
         if not cap.isOpened():
             raise OSError(a.source)
+        fps = cap.get(cv2.CAP_PROP_FPS) if a.output else None
         seq = frames(cap, a.rectified, a.max_frames)
         count = 0
-        for i, frame, results, ms in detector.stream(seq, a.lookahead):
-            annotated = annotate(frame, results, a.measure)
+        stabilize = not a.rectified if a.stabilize is None else a.stabilize
+        stream = stabilized_stream(detector, seq, a.lookahead, stabilize)
+        for i, frame, results, ms, mapping, stabilize_ms in stream:
+            annotated = annotate(frame, results, a.measure, mapping)
             if a.output:
                 if writer is None:
-                    fps = cap.get(cv2.CAP_PROP_FPS)
                     if not 0 < fps < 1000:
                         raise ValueError("无法读取源帧率")
                     a.output.parent.mkdir(exist_ok=True, parents=True)
@@ -94,7 +116,14 @@ def run(a):
                 writer.write(annotated)
             count += 1
             print(
-                json.dumps(dict(frame=i, detect_ms=round(ms, 2), detections=results)),
+                json.dumps(
+                    dict(
+                        frame=i,
+                        stabilize_ms=round(stabilize_ms, 2),
+                        detect_ms=round(ms, 2),
+                        detections=results,
+                    )
+                ),
                 flush=True,
             )
             if a.display:
@@ -104,6 +133,8 @@ def run(a):
         if not count:
             raise OSError("未读取到有效帧")
     finally:
+        if stream is not None:
+            stream.close()
         cap.release()
         if writer is not None:
             writer.release()
@@ -129,6 +160,12 @@ if __name__ == "__main__":
     parser.add_argument("--conf", type=float, default=0.25)
     parser.add_argument("--low", type=float, default=0.10)
     parser.add_argument("--max-gap", type=int, default=3)
+    parser.add_argument(
+        "--stabilize",
+        action=argparse.BooleanOptionalAction,
+        default=None,
+        help="YOLO 前实时稳像，原始输入默认开启，--rectified 默认关闭",
+    )
     parser.add_argument("--temporal", action="store_true")
     parser.add_argument("--lookahead", type=int, default=0)
     args = parser.parse_args()

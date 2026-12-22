@@ -16,16 +16,18 @@ pip install -r requirements.txt
 python main.py
 ```
 
-相机模式（按 `camera.image_size_wh` 设置分辨率，读不到配置分辨率时直接报错）：
+使用匹配标定的相机和真实检测权重连续运行。原始帧先按 `camera.image_size_wh` 去畸变，再进行实时稳像和 YOLO 推理。按 Q 或 Esc 退出。
 
 ```bash
-python main.py --mode camera
+python main.py --mode camera --detection model --source 0 --max-frames 0
 ```
 
 | 参数 | 说明 |
 | --- | --- |
 | `--config PATH` | 系统配置文件，默认 `configs/system.yaml` |
 | `--mode camera\|simulate` | 覆盖 `run.mode` |
+| `--detection model` | 使用真实模型，省略时采用配置文件中的检测来源 |
+| `--stabilize` / `--no-stabilize` | 在模型推理前开启或关闭实时稳像，默认开启 |
 | `--source SRC` | 覆盖 `camera.source`，`0` 为默认摄像头，也可填视频文件路径 |
 | `--max-frames N` | 覆盖 `run.max_frames`，`0` 表示不限帧数 |
 | `--no-display` | 不弹窗，用于无人值守运行和 CI |
@@ -45,7 +47,7 @@ python -m pytest tests
 
 ## 实拍视频检测
 
-安装适配设备的 PyTorch 和检测依赖，将单类权重放入 `weights/best.pt`。下例使用已标定相机的原始视频，开启历史帧关联并显示前向距离。已校正视频请改用 `--rectified` 并去掉 `--measure`。
+安装适配设备的 PyTorch 和检测依赖，将单类权重放入 `weights/best.pt`。下例使用已标定相机的原始视频，默认先稳像再检测，开启历史帧关联并显示前向距离。已校正视频请改用 `--rectified` 并去掉 `--measure`。
 
 ```bash
 python -m pip install -r requirements-detection.txt

@@ -15,7 +15,8 @@ run:
   log_dir: outputs # ignored by git; keep it local
 
 pipeline:
-  detection: simulated # simulated | model (#8 delivers detection.detector)
+  detection: simulated # simulated | model
+  stabilize: true # stabilize the rectified stream before model inference
   contact_method: p0 # p0 = bottom-centre, p1 = front-edge refinement
   max_range_m: 10.0 # distances beyond this are reported as invalid (docs/interface.md)
 

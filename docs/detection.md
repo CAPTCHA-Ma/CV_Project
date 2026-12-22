@@ -15,7 +15,21 @@ python -m detection.video stabilized.mp4 --rectified --temporal --lookahead 2 --
 - 每行输出一个 JSON 对象，包含零基帧号、检测耗时和结果列表。`--measure` 使用框底边中点，叠加前向距离，超出有效区域或测距范围显示 invalid。按 Q 或 Esc 退出显示。默认不打开窗口，不保存视频。
 - 已去畸变或经网格稳像的视频用 `--rectified`，避免重复校正。离线网格稳像会改变像素与地面位置的对应关系，示例入口禁止直接在这种输入上测距。测距请使用原始相机视频。
 - `--weights`、`--device`、`--imgsz`、`--conf` 可覆盖命令行默认值。无需 GPU 时用 `--device cpu`。脚本不会自行下载检测权重。
-- 主程序是否使用模型由集成入口决定。若其配置支持 `pipeline.detection`，选择 `model`，视频来源模式选择 `camera`。仅支持模拟框的入口可直接改用上面的独立程序做验证。
+- 主程序使用 `configs/system.yaml` 选择输入和检测来源，独立入口直接加载检测权重。
+
+## 实时稳像与坐标
+
+从仓库根目录运行集成入口。默认配置仍可在无相机、无权重时运行模拟示例。使用真实相机或未经校正的原始视频时，请显式选择模型并取消默认的五帧限制。
+
+~~~powershell
+python main.py --mode camera --detection model --source 0 --max-frames 0
+python main.py --mode camera --detection model --source raw.mp4 --max-frames 0 --no-stabilize
+~~~
+
+1. 实时主程序在 `configs/system.yaml` 的 `pipeline.stabilize` 为 true 时对模型输入稳像。独立入口 `python -m detection.video` 对原始输入默认开启，对 `--rectified` 默认关闭，防止已稳像视频被重复处理。两个入口都接受 `--stabilize` 和 `--no-stabilize`。模拟检测不启用稳像。
+2. 顺序为原始帧、全幅去畸变、网格稳像、YOLO、接触点映射、几何测距。将画面缩小后分区选角点，以正反光流筛掉不可靠匹配，拟合局部运动网格。每帧累积并衰减位移，限制位移和梯度，越界填黑，不固定裁剪。首帧、尺寸突变、明显切镜或光流不足时清空位移并使用当前去畸变帧。实时补偿只依赖历史，单个后台线程顺序预处理下一帧，当前帧无需等待后帧。检测器的 `--temporal` 和 `--lookahead` 是独立功能。
+3. 检测框、目标关联和渲染使用稳定画面。框底边中点按同一帧的逆采样网格映射回去畸变画布，再用地面标定测距。前缘精定位使用映射后的原图区域，显示点再映射回稳定画面。触及无效区的测距点返回无效。稳像能抑制图像抖动，无法恢复相机发生俯仰时的真实外参。
+4. 实时 CSV 的 `contact_u/v` 和独立入口 JSON 的 `contact` 是显示坐标，`calibrated_u/v` 和 `calibrated_contact` 是用于测距的坐标。`stabilize_ms` 单独统计稳像开销。集成入口的 `total_ms` 包含预处理到渲染的等待时间，预处理与推理可重叠，吞吐量应根据连续输出的时间间隔统计。
 
 ## 接口与时间对齐
 
@@ -27,7 +41,7 @@ for item in detect(frame):
     print(item["bbox"], item["confidence"])
 ~~~
 
-模块级 `detect` 首次调用读取 `configs/detection.yaml` 并加载一次权重。返回值遵循 [检测接口](interface.md)，无目标返回空列表。只接受类别 0 为 `speed_bump` 的单类模型。Ultralytics 将结果映射回输入画布，直接取像素坐标 xyxy，无需再乘缩放系数。处理不同视频流时请各自创建 Detector，避免共享时序状态。模块级调用切换视频时可用 `default_detector().reset()` 清空历史。
+单独调用 `detect` 时只处理传入的图像，稳像由视频入口负责。模块级 `detect` 首次调用读取 `configs/detection.yaml` 并加载一次权重。返回值遵循 [检测接口](interface.md)，无目标返回空列表。只接受类别 0 为 `speed_bump` 的单类模型。Ultralytics 将结果映射回输入画布，直接取像素坐标 xyxy，无需再乘缩放系数。处理不同视频流时请各自创建 Detector，避免共享时序状态。模块级调用切换视频时可用 `default_detector().reset()` 清空历史。
 
 ~~~python
 from detection.detector import Detector

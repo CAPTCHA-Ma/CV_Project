@@ -43,16 +43,18 @@
 ## 4. 运行命令
 
 ```bash
-# 静态：每个距离跑一次
-python -m experiments.static_test --source data/static/3m.mp4 --distance 3.0
+# 静态：每个距离跑一次（实地实验必须加 --detection model）
+python -m experiments.static_test --source data/static/3m.mp4 --distance 3.0 --detection model
 python -m experiments.error_analysis --log outputs/static_3m/pipeline_*.csv --truth outputs/static_3m/truth.csv
 
 # 动态：先整理真值表 data/dynamic/close_in_truth.csv
-python -m experiments.dynamic_test --source data/dynamic/close_in.mp4 --truth data/dynamic/close_in_truth.csv
+python -m experiments.dynamic_test --source data/dynamic/close_in.mp4 --truth data/dynamic/close_in_truth.csv --detection model
 python -m experiments.error_analysis --log outputs/dynamic_close_in_truth/pipeline_*.csv --truth outputs/dynamic_close_in_truth/truth.csv
 ```
 
-在仓库根目录执行（与 `docs/measurement.md` 里的 `-m experiments.*` 用法一致）；直接用 `python experiments/xxx.py` 会因为找不到 `main` 模块而失败。
+`configs/system.yaml` 默认 `pipeline.detection: simulated`，只用于验证链路和统计口径；实地实验必须通过 `--detection model`（或使用 `pipeline.detection: model` 的配置文件）加载 `weights/best.pt`。`--stabilize/--no-stabilize` 可覆盖 `pipeline.stabilize`，每轮实验需保持一致。
+
+在仓库根目录执行（与 `docs/measurement.md` 里的 `-m experiments.*` 用法一致）；直接用 `python experiments/xxx.py` 会因为找不到 `main` 模块而失败。若命令行不展开通配符（如 PowerShell），请直接传入实际的 `pipeline_*.csv` 路径。
 
 两条驱动脚本只负责"跑一遍 + 落地真值"，指标全部由 `error_analysis.py` 计算，结果写到日志同目录的 `metrics.csv` 与 `summary.md`。
 
@@ -121,6 +123,6 @@ python -m experiments.error_analysis --log outputs/dynamic_close_in_truth/pipeli
 ## 8. 复现注意事项
 
 - 先确认 `configs/camera.yaml` 与 `configs/ground.yaml` 的版本与本次实验一致，否则距离基准会漂移。
-- 检测模型（#8）未接入时，`pipeline.detection` 为 `simulated`，此时脚本只能验证链路与统计口径，**不可作为精度结论**。
+- `pipeline.detection` 为 `simulated`（仓库默认）时，脚本只能验证链路与统计口径，**不可作为精度结论**；实地实验必须使用 `--detection model`（或配置中 `pipeline.detection: model`），并确认 `weights/best.pt` 已就绪、检测模型版本已记录。
 - 每轮实验都要记录 `pipeline.stabilize` 的取值：开启时多出 `stabilize_ms`，且测距走 `calibrated_contact`；同一组对比必须在相同开关状态下采集。
 - 真值表与日志的 `frame` 必须来自同一段视频的同一编号起点。

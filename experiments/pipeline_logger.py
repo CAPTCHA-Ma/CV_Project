@@ -50,9 +50,26 @@ class PipelineLogger:
         self._writer.writeheader()
 
     def log(self, frame_index, results, timings=None):
-        """Write one row per result; timings are repeated on each row of the frame."""
+        """Write one row per result; frames with no detections get one empty row.
+
+        The empty row keeps the frame count and timings so error_analysis can
+        compute detection_rate and FPS over all processed frames.  Detection
+        rows are identified by their track_id/class_name/x1 fields.
+        """
         timings = timings or {}
         timestamp = datetime.now().isoformat(timespec="milliseconds")
+        base = {
+            "timestamp": timestamp,
+            "frame": frame_index,
+            "stabilize_ms": _number(timings.get("stabilize_ms")),
+            "detect_ms": _number(timings.get("detect_ms")),
+            "measure_ms": _number(timings.get("measure_ms")),
+            "render_ms": _number(timings.get("render_ms")),
+            "total_ms": _number(timings.get("total_ms")),
+        }
+        if not results:
+            self._writer.writerow(base)
+            return
         for result in results:
             contact = result.get("contact") or (None, None)
             calibrated = result.get("calibrated_contact", contact) or (None, None)
@@ -61,8 +78,7 @@ class PipelineLogger:
             x1, y1, x2, y2 = result["bbox"]
             self._writer.writerow(
                 {
-                    "timestamp": timestamp,
-                    "frame": frame_index,
+                    **base,
                     "track_id": result.get("track_id"),
                     "class_name": result.get("class_name"),
                     "confidence": _number(result.get("confidence")),
@@ -81,11 +97,6 @@ class PipelineLogger:
                     "valid": int(result.get("distance") is not None),
                     "calibrated_u": _number(calibrated[0]),
                     "calibrated_v": _number(calibrated[1]),
-                    "stabilize_ms": _number(timings.get("stabilize_ms")),
-                    "detect_ms": _number(timings.get("detect_ms")),
-                    "measure_ms": _number(timings.get("measure_ms")),
-                    "render_ms": _number(timings.get("render_ms")),
-                    "total_ms": _number(timings.get("total_ms")),
                 }
             )
 

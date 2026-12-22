@@ -6,14 +6,17 @@ truth for every frame of the clip.  The script runs the full pipeline through
 :func:`main.run_pipeline`, so the per-detection log and the matching truth file
 land in the same directory for :mod:`experiments.error_analysis`.
 
-Detection (③) is still the simulated source until #8 delivers
-``detection.detector``, so what this driver exercises today is the chain and the
-statistics, not the model’s accuracy.  The truth is what was measured on site,
-never a value copied from the output.
+Detection (③) can be switched with ``--detection model`` (requires
+``detection.detector`` and ``weights/best.pt`` from #8).  Use ``--stabilize``
+to override ``pipeline.stabilize``.  With the repository default
+(``pipeline.detection: simulated``) this driver only exercises the chain and
+statistics, not model accuracy.  The truth is what was measured on site, never
+a value copied from the output.
 """
 
 import argparse
 import csv
+import math
 from pathlib import Path
 
 from main import DEFAULT_CONFIG, load_system_config, run_pipeline
@@ -31,7 +34,7 @@ def write_truth(path, frames, distance_m):
 
 
 def run_static(source, distance_m, config_path=DEFAULT_CONFIG, frames=60, mode="camera",
-               output_dir=None):
+               output_dir=None, detection=None, stabilize=None):
     """Run one static clip and write its truth file; returns the output directory."""
     directory = Path(output_dir or Path("outputs") / f"static_{distance_m:g}m")
     directory.mkdir(parents=True, exist_ok=True)
@@ -46,6 +49,12 @@ def run_static(source, distance_m, config_path=DEFAULT_CONFIG, frames=60, mode="
             "log_dir": str(directory),
         }
     )
+    if detection is not None:
+        if detection not in ("simulated", "model"):
+            raise ValueError("detection must be 'simulated' or 'model'")
+        config["detection"] = detection
+    if stabilize is not None:
+        config["stabilize"] = bool(stabilize)
     processed = run_pipeline(config, display=False)
     write_truth(directory / "truth.csv", processed, distance_m)
     return directory, processed
@@ -58,13 +67,20 @@ def main(argv=None):
     parser.add_argument("--frames", type=int, default=60, help="frames to process, 0 = all")
     parser.add_argument("--config", type=Path, default=DEFAULT_CONFIG)
     parser.add_argument("--mode", choices=("camera", "simulate"), default="camera")
+    parser.add_argument("--detection", choices=("simulated", "model"), default=None,
+                        help="override pipeline.detection (use 'model' for real experiments)")
+    parser.add_argument("--stabilize", action=argparse.BooleanOptionalAction, default=None,
+                        help="override pipeline.stabilize")
     parser.add_argument("--output-dir", type=Path, default=None)
     args = parser.parse_args(argv)
 
-    if args.distance <= 0:
-        parser.error("--distance must be positive")
+    if not math.isfinite(args.distance) or args.distance <= 0:
+        parser.error("--distance must be a positive finite number")
+    if args.frames < 0:
+        parser.error("--frames must be >= 0")
     directory, processed = run_static(
-        args.source, args.distance, args.config, args.frames, args.mode, args.output_dir
+        args.source, args.distance, args.config, args.frames, args.mode, args.output_dir,
+        detection=args.detection, stabilize=args.stabilize,
     )
     print(f"{processed} frame(s) at {args.distance:g} m -> {directory}")
     print("next: python -m experiments.error_analysis "

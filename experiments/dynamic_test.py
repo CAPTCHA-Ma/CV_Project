@@ -14,6 +14,7 @@ The driver normalises and validates that table, reruns the pipeline through
 
 import argparse
 import csv
+import math
 from pathlib import Path
 
 from main import DEFAULT_CONFIG, load_system_config, run_pipeline
@@ -28,13 +29,20 @@ def load_truth(path):
     if not rows:
         raise ValueError(f"truth table is empty: {path}")
     truth = []
+    seen = set()
     for row in rows:
-        frame = int(float(row["frame"]))
+        frame_value = float(row["frame"])
         distance = float(row["true_distance_m"])
-        if frame <= 0:
-            raise ValueError(f"frame must be positive: {row}")
+        if not math.isfinite(frame_value) or not math.isfinite(distance):
+            raise ValueError(f"truth values must be finite: {row}")
+        frame = int(frame_value)
+        if frame != frame_value or frame <= 0:
+            raise ValueError(f"frame must be a positive integer: {row}")
         if distance <= 0:
             raise ValueError(f"true_distance_m must be positive: {row}")
+        if frame in seen:
+            raise ValueError(f"duplicate truth frame: {frame}")
+        seen.add(frame)
         truth.append((frame, distance))
     frames = [frame for frame, _ in truth]
     if frames != sorted(frames):
@@ -51,7 +59,7 @@ def write_truth(path, truth):
 
 
 def run_dynamic(source, truth_path, config_path=DEFAULT_CONFIG, frames=0, mode="camera",
-                output_dir=None):
+                output_dir=None, detection=None, stabilize=None):
     """Run one approach clip against a truth table; returns the output directory."""
     truth = load_truth(truth_path)
     directory = Path(output_dir or Path("outputs") / f"dynamic_{Path(truth_path).stem}")
@@ -67,6 +75,12 @@ def run_dynamic(source, truth_path, config_path=DEFAULT_CONFIG, frames=0, mode="
             "log_dir": str(directory),
         }
     )
+    if detection is not None:
+        if detection not in ("simulated", "model"):
+            raise ValueError("detection must be 'simulated' or 'model'")
+        config["detection"] = detection
+    if stabilize is not None:
+        config["stabilize"] = bool(stabilize)
     processed = run_pipeline(config, display=False)
     write_truth(directory / "truth.csv", truth)
     return directory, processed, truth
@@ -79,11 +93,18 @@ def main(argv=None):
     parser.add_argument("--frames", type=int, default=0, help="frames to process, 0 = all")
     parser.add_argument("--config", type=Path, default=DEFAULT_CONFIG)
     parser.add_argument("--mode", choices=("camera", "simulate"), default="camera")
+    parser.add_argument("--detection", choices=("simulated", "model"), default=None,
+                        help="override pipeline.detection (use 'model' for real experiments)")
+    parser.add_argument("--stabilize", action=argparse.BooleanOptionalAction, default=None,
+                        help="override pipeline.stabilize")
     parser.add_argument("--output-dir", type=Path, default=None)
     args = parser.parse_args(argv)
 
+    if args.frames < 0:
+        parser.error("--frames must be >= 0")
     directory, processed, truth = run_dynamic(
-        args.source, args.truth, args.config, args.frames, args.mode, args.output_dir
+        args.source, args.truth, args.config, args.frames, args.mode, args.output_dir,
+        detection=args.detection, stabilize=args.stabilize,
     )
     print(f"{processed} frame(s), {len(truth)} truth rows -> {directory}")
     print("next: python -m experiments.error_analysis "

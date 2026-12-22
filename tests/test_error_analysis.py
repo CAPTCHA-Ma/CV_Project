@@ -11,6 +11,7 @@ from pathlib import Path
 
 from experiments.dynamic_test import load_truth, run_dynamic
 from experiments.error_analysis import compute_metrics, load_rows, write_report
+from experiments.pipeline_logger import PipelineLogger
 from experiments.static_test import run_static, write_truth
 
 
@@ -151,6 +152,15 @@ class DynamicRunnerTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 load_truth(path)
 
+    def test_duplicate_and_non_finite_truth_rejected(self):
+        with tempfile.TemporaryDirectory() as directory:
+            duplicate = self._write_truth(directory, [(1, 2.0), (1, 2.0)])
+            with self.assertRaises(ValueError):
+                load_truth(duplicate)
+            non_finite = self._write_truth(directory, [(1, float("nan"))])
+            with self.assertRaises(ValueError):
+                load_truth(non_finite)
+
     def test_runner_writes_normalised_truth(self):
         with tempfile.TemporaryDirectory() as directory:
             path = self._write_truth(directory, [(1, 4.0), (2, 3.0)])
@@ -177,6 +187,28 @@ class ReaderTests(unittest.TestCase):
             metrics = compute_metrics(rows, {1: 2.0})
             self.assertEqual(metrics["valid_detections"], 0)
             self.assertIsNone(metrics["filtered_mae"])
+
+    def test_empty_frame_rows_count_towards_detection_rate(self):
+        empty = {"frame": "2", "track_id": "", "class_name": "", "x1": "",
+                 "forward": "", "forward_raw": "", "timestamp": "2026-12-20T10:00:02.000",
+                 "detect_ms": "1", "measure_ms": "1", "render_ms": "1", "total_ms": "3"}
+        rows = [row(1, 2.0, 2.0), empty]
+        metrics = compute_metrics(rows, {1: 2.0, 2: 2.0})
+        self.assertEqual(metrics["frames"], 2)
+        self.assertEqual(metrics["detections"], 1)
+        self.assertEqual(metrics["frames_with_detection"], 1)
+        self.assertAlmostEqual(metrics["detection_rate"], 50.0)
+        self.assertEqual(metrics["scored_detections"], 1)
+
+    def test_logger_writes_a_frame_row_when_no_detections(self):
+        with tempfile.TemporaryDirectory() as directory:
+            with PipelineLogger(directory) as logger:
+                logger.log(1, [], {"detect_ms": 1.0, "total_ms": 2.0})
+            rows = load_rows(logger.path)
+            self.assertEqual(len(rows), 1)
+            self.assertEqual(rows[0]["frame"], "1")
+            self.assertEqual(rows[0]["track_id"], "")
+            self.assertEqual(float(rows[0]["total_ms"]), 2.0)
 
 
 if __name__ == "__main__":

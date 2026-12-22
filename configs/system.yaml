@@ -17,7 +17,7 @@ run:
 pipeline:
   detection: simulated # simulated | model
   stabilize: true # stabilize the rectified stream before model inference
-  contact_method: p0 # p0 = bottom-centre, p1 = front-edge refinement
+  contact_method: center # p0 = bottom-centre, center = box diagonal intersection, p1 = front-edge refinement
   max_range_m: 10.0 # distances beyond this are reported as invalid (docs/interface.md)
 
 tracking:

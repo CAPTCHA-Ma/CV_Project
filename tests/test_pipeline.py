@@ -40,7 +40,7 @@ class ConfigTests(unittest.TestCase):
         config = load_system_config()
         self.assertEqual(config["mode"], "simulate")
         self.assertEqual(config["image_size_wh"], IMAGE_SIZE_WH)
-        self.assertEqual(config["contact_method"], "p0")
+        self.assertEqual(config["contact_method"], "center")
         self.assertAlmostEqual(config["max_range_m"], 10.0)
         self.assertGreaterEqual(len(config["detections"]), 1)
         for box in config["detections"]:

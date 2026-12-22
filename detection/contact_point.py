@@ -5,7 +5,7 @@ the ground.  Because the bump has height, the box centre lies on the raised
 surface and does not satisfy the ground-plane constraint ``Z = 0``.  The
 contact point must be lowered to the bump's ground edge first.
 
-Two methods are provided:
+Three methods are provided:
 
 - **P0** (:func:`extract_contact_point`, ``method="p0"``): bottom-centre of
   the detection box, ``u = (xmin + xmax) / 2``, ``v = ymax``.  Simple and
@@ -14,6 +14,9 @@ Two methods are provided:
   bump's front edge inside the box ROI with Canny edges and line fitting,
   then intersect that line with the ground forward centre line (``X = 0``)
   in pixel space.  Falls back to P0 when the front edge cannot be located.
+- **center** (``method="center"``): intersection of the box diagonals,
+  ``u = (xmin + xmax) / 2``, ``v = (ymin + ymax) / 2``.  Provided for
+  field comparison against P0.
 
 Invalid boxes return ``None``; see ``docs/interface.md`` for the contract.
 The returned coordinates are in the rectified image canvas that
@@ -121,6 +124,19 @@ def _p0_point(bbox, height, width):
     x1, y1, x2, y2 = bbox
     u = (x1 + x2) / 2.0
     v = y2
+    camera = _default_camera()
+    if not in_canvas(camera, u, v):
+        return None
+    if not has_image_data(camera, u, v):
+        return None
+    return float(u), float(v)
+
+
+def _center_point(bbox, height, width):
+    """Diagonal intersection (box centre) for an already validated bbox."""
+    x1, y1, x2, y2 = bbox
+    u = (x1 + x2) / 2.0
+    v = (y1 + y2) / 2.0
     camera = _default_camera()
     if not in_canvas(camera, u, v):
         return None
@@ -310,14 +326,17 @@ def extract_contact_point(frame, bbox, method="p0"):
     ``method="p0"`` returns the bottom-centre of the box (default,
     documented in ``docs/interface.md``).  ``method="p1"`` runs front-edge
     refinement and falls back to P0 when refinement fails; if P0 is also
-    invalid the result is ``None``.
+    invalid the result is ``None``.  ``method="center"`` returns the
+    intersection of the box diagonals (box centre).
     """
-    if method not in ("p0", "p1"):
-        raise ValueError("method must be 'p0' or 'p1'")
+    if method not in ("p0", "p1", "center"):
+        raise ValueError("method must be 'p0', 'p1', or 'center'")
     height, width = _frame_size(frame)
     validated = _validated_bbox(bbox, height, width)
     if validated is None:
         return None
+    if method == "center":
+        return _center_point(validated, height, width)
     if method == "p1":
         refined = extract_front_edge_point(frame, validated)
         if refined is not None:

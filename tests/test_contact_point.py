@@ -136,6 +136,21 @@ class P0BottomCenterTests(unittest.TestCase):
             extract_contact_point(None, (700, 720, 1220, 790))
 
 
+class CenterPointTests(unittest.TestCase):
+    def test_returns_diagonal_intersection(self):
+        frame = blank_frame()
+        self.assertEqual(
+            extract_contact_point(frame, (700, 720, 1220, 790), method="center"),
+            (960.0, 755.0),
+        )
+
+    def test_center_rejects_invalid_boxes_and_black_border(self):
+        frame = blank_frame()
+        self.assertIsNone(extract_contact_point(frame, (700, 720, 700, 790), method="center"))
+        self.assertIsNone(extract_contact_point(frame, (1800, 900, 2000, 1000), method="center"))
+        self.assertIsNone(extract_contact_point(frame, (900, 30, 1020, 60), method="center"))
+
+
 class P1FrontEdgeTests(unittest.TestCase):
     def test_angled_bump_improves_over_p0(self):
         frame, bbox, truth_y = synthetic_bump((-0.8, 2.6), (0.8, 2.2))

@@ -86,6 +86,11 @@ class StabilizationTests(unittest.TestCase):
         self.assertEqual(screen, (950, 770))
         self.assertEqual(point, (960, 790))
 
+    def test_center_point_maps_to_calibrated_canvas(self):
+        screen, point = shift(10, 20).contacts(image(), (690, 700, 1210, 770), "center")
+        self.assertEqual(screen, (950.0, 735.0))
+        self.assertEqual(point, (960.0, 755.0))
+
     def test_truncated_source_and_display_boxes(self):
         self.assertEqual(
             shift(0, 90).contacts(image(), (400, 910, 1200, 1000)), (None, None)

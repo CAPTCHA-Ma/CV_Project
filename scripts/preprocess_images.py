@@ -16,7 +16,7 @@ import numpy as np
 ROOT = Path(__file__).resolve().parents[1]
 if not __package__:
     sys.path.insert(0, str(ROOT))
-from calibration.undistortion import load_camera  # noqa: E402
+from calibration.undistortion import load_camera, write_image  # noqa: E402
 from scripts.sensor_mesh import MAP_STEP as S, SensorMeshWarp  # noqa: E402
 from scripts.check_labels import check_label  # noqa: E402
 
@@ -186,13 +186,9 @@ def process(job):
             if not ok:
                 raise OSError(video)
             if i in todo:
-                if not cv.imwrite(str(out / "local" / todo[i]), im):
-                    raise OSError(todo[i])
+                write_image(out / "local" / todo[i], im)
             if i == n // 2:
-                if not cv.imwrite(
-                    str(out / "logs" / (name + ".jpg")), cv.resize(im, (640, 360))
-                ):
-                    raise OSError(name)
+                write_image(out / "logs" / (name + ".jpg"), cv.resize(im, (640, 360)))
     check.release()
     if len(meta) != len(todo):
         raise ValueError(f"帧号超出范围 {path}")

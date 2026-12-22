@@ -78,6 +78,15 @@ def read_image(path, flags=cv2.IMREAD_COLOR):
     return frame
 
 
+def write_image(path, frame, params=()):
+    """Encode before writing so Windows paths need not be representable in ANSI."""
+    path = Path(path)
+    success, data = cv2.imencode(path.suffix, frame, list(params))
+    if not success:
+        raise ValueError(f"Cannot encode image: {path}")
+    data.tofile(path)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("image", type=Path)
@@ -85,11 +94,8 @@ def main():
     parser.add_argument("--camera", type=Path, default=DEFAULT_CAMERA)
     args = parser.parse_args()
     frame = Undistorter(args.camera).undistort(read_image(args.image))
-    success, data = cv2.imencode(args.output.suffix, frame)
-    if not success:
-        raise ValueError(f"Cannot encode image: {args.output}")
     args.output.parent.mkdir(parents=True, exist_ok=True)
-    data.tofile(args.output)
+    write_image(args.output, frame)
 
 
 if __name__ == "__main__":

@@ -1,10 +1,16 @@
 """生成 16:9 道路视野和双目标裁剪图。保留行人 0、减速带 1，供外部数据划分时筛选。"""
 
 import argparse
+import sys
 from pathlib import Path
 from collections import defaultdict
 import cv2
 import numpy as np
+
+
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from calibration.undistortion import read_image, write_image  # noqa: E402
 
 
 def parse_seq_and_frame(path: Path):
@@ -77,9 +83,7 @@ def save_crop(
     crop_im = im[y1_px:y2_px, x1_px:x2_px]
     jpg_path = output / f"{out_stem}.jpg"
     txt_path = output / f"{out_stem}.txt"
-    ok = cv2.imwrite(str(jpg_path), crop_im, [cv2.IMWRITE_JPEG_QUALITY, 92])
-    if not ok:
-        raise RuntimeError(f"Failed to write {jpg_path}")
+    write_image(jpg_path, crop_im, [cv2.IMWRITE_JPEG_QUALITY, 92])
     txt_content = "".join(
         f"{c} {nx:.6f} {ny:.6f} {nw:.6f} {nh:.6f}\n" for c, nx, ny, nw, nh in proj
     )
@@ -112,9 +116,7 @@ def generate(source, output):
         if seq == "numeric":
             continue
 
-        im = cv2.imread(str(p))
-        if im is None:
-            raise RuntimeError(f"Failed to read {p}")
+        im = read_image(p)
         H_im, W_im = im.shape[:2]
 
         # Crop A: Standard 16:9 borderless FOV crop (non-flip only)

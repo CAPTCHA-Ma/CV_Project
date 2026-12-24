@@ -1,0 +1,22 @@
+{
+  "epochs": 10,
+  "best": {
+    "epoch": "4",
+    "time": "106.101",
+    "train/box_loss": "1.17773",
+    "train/cls_loss": "0.42359",
+    "train/l1_loss": "0.0045",
+    "metrics/precision(B)": "0.97432",
+    "metrics/recall(B)": "0.98684",
+    "metrics/mAP50(B)": "0.99242",
+    "metrics/mAP50-95(B)": "0.56446",
+    "val/box_loss": "1.04841",
+    "val/cls_loss": "0.51588",
+    "val/l1_loss": "0.0043",
+    "lr/pg0": "4.74114e-05",
+    "lr/pg1": "4.74114e-05",
+    "lr/pg2": "4.74114e-05"
+  },
+  "sha256": "44307e65d90d2bf6e8f09e47e0aae1e2be78dd1699fe81677c47b906208e974b",
+  "initial_sha256": "cd054f8d6e86d50e91efe2c002bea8c26a81a548cd3d0aa105cfb283a61accbd"
+}

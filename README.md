@@ -1,5 +1,7 @@
 # 基于单目视觉的减速带检测与距离测量系统
 
+[减速带检测三阶段实验结果](docs/stage3/README.md) · [负样本构建、训练与复测](training/stage3/README.md)
+
 项目计划使用 OpenCV 采集单目视频并对图像去畸变，再用 YOLO26n 检测减速带。以检测框底边中点近似减速带与地面的接触点，通过逆单应性变换计算它相对支架前端的前向距离和地面直线距离，单位为米。
 
 已接入相机采集、去畸变、减速带检测、几何测距、跟踪、距离滤波和结果显示。默认使用模拟框。使用 YOLO26n 时请先按照[检测与评估](docs/detection.md)准备环境与权重，将 `configs/system.yaml` 中的 `pipeline.detection` 设为 `model`。

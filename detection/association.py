@@ -1,4 +1,4 @@
-"""邻帧只提供置信度支持。位置和置信度始终来自当前帧。"""
+"""Adjacent frames only provide confidence support. Position and confidence always come from the current frame."""
 
 from dataclasses import dataclass
 from itertools import combinations
@@ -12,7 +12,7 @@ def geometry(det):
 
 
 def affinity(a, b, height):
-    """细长目标上下错开少量像素时，IoU 可能为零，联合检查中心和尺度。"""
+    """When a thin target shifts a few pixels vertically, IoU may be zero; check centre and scale together."""
     dx, dy = abs(a[0] - b[0]), abs(a[1] - b[1])
     width = max(a[2], b[2])
     ratio = width / min(a[2], b[2])
@@ -26,7 +26,7 @@ def affinity(a, b, height):
 
 
 def spans_pair(box, parts):
-    """仅在两个独立框的横向区间确实分开且纵向重叠时去掉跨带大框。"""
+    """Drop a wide box that spans two separate bumps only when their horizontal ranges are really apart and they overlap vertically."""
     x, y, w, h = box
     inside = [
         p
@@ -55,7 +55,7 @@ class Track:
 
 
 class Association:
-    """先匹配强候选，再允许剩余轨迹支持弱候选。弱候选不能持续自我确认。"""
+    """Match strong candidates first, then let remaining tracks support weak candidates. Weak candidates cannot confirm themselves."""
 
     def __init__(self, confidence, max_gap):
         self.confidence = confidence
@@ -70,7 +70,7 @@ class Association:
         parts = [boxes[i] for i in strong]
         active = [t.prediction() for t in self.tracks]
         visible = [p for t, p in zip(self.tracks, active) if t.age == 0]
-        # 两条已分开的带体突然变成一个宽框时，暂缓该框以免在间隙测距。
+        # When two separate bumps suddenly become one wide box, hold it back so distance is not measured in the gap.
         rejected = {
             i
             for i, b in enumerate(boxes)

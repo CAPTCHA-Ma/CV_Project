@@ -1,4 +1,4 @@
-"""对单类 YOLO 图片或同源连续视频做固定阈值评估，仅在有人工标签的帧上计分。"""
+"""Fixed-threshold evaluation on single-class YOLO images or consecutive videos from the same source; scored only on frames with human labels."""
 
 import argparse
 import csv
@@ -25,7 +25,7 @@ def iou(a, b):
 
 
 def match(truth, predictions):
-    """按置信度从高到低进行一对一 IoU 匹配。"""
+    """One-to-one IoU matching in descending confidence order."""
     hits = {}
     for index in sorted(
         range(len(predictions)), key=lambda i: -predictions[i]["confidence"]
@@ -62,7 +62,7 @@ def targets(label, width, height):
             and box[2] <= width + 0.05
             and box[3] <= height + 0.05
         ):
-            raise ValueError(f"无效标签 {label}: {line}")
+            raise ValueError(f"Invalid label {label}: {line}")
         out.append(box)
     return out
 
@@ -71,7 +71,7 @@ def distance_bin(value):
     if value is None:
         return "unknown"
     if not math.isfinite(value) or value < 0:
-        raise ValueError("距离应为非负有限数")
+        raise ValueError("Distance must be a non-negative finite number")
     return "<3m" if value < 3 else "3-6m" if value < 6 else ">=6m"
 
 
@@ -92,11 +92,11 @@ def read_video(path, selected):
                     or ref.shape != frame.shape
                     or cv2.absdiff(ref, frame).mean() > 10
                 ):
-                    raise ValueError(f"标注帧与视频不一致 {selected[index]} @ {index}")
+                    raise ValueError(f"Label frame does not match video {selected[index]} @ {index}")
             yield frame
             index += 1
         if index <= max(selected):
-            raise ValueError(f"{path} 缺少帧 {max(selected)}")
+            raise ValueError(f"{path} is missing frame {max(selected)}")
     finally:
         cap.release()
 
@@ -104,7 +104,7 @@ def read_video(path, selected):
 def samples(images, videos, detector, ahead, gain):
     if not videos:
         if detector.temporal:
-            raise ValueError("多帧评估需要原始帧号和对应的连续去畸变视频")
+            raise ValueError("Multi-frame evaluation needs original frame indices and the matching consecutive rectified video")
 
         def stills():
             for p in images:
@@ -121,18 +121,18 @@ def samples(images, videos, detector, ahead, gain):
     for entry in videos:
         group, sep, path = entry.partition("=")
         if not sep or group in sources:
-            raise ValueError("每段视频只指定一次 前缀=视频路径")
+            raise ValueError("Specify each video only once as prefix=video_path")
         sources[group] = Path(path)
     for p in images:
         key = re.fullmatch(r"([^_]+)_.+_f(\d+)", p.stem)
         if not key:
-            raise ValueError(f"找不到来源帧号 {p}")
+            raise ValueError(f"Source frame index not found: {p}")
         group, index = key[1], int(key[2])
         if index in selected[group]:
-            raise ValueError(f"来源帧重复 {p}")
+            raise ValueError(f"Duplicate source frame: {p}")
         selected[group][index] = p
     if sources.keys() != selected.keys():
-        raise ValueError(f"视频前缀不匹配 {sources.keys() ^ selected.keys()}")
+        raise ValueError(f"Video prefixes do not match: {sources.keys() ^ selected.keys()}")
     for group, path in sources.items():
         lookup = selected[group]
         for i, im, dets, ms in detector.stream(
@@ -149,7 +149,7 @@ def evaluate(a):
         if p.suffix.lower() in {".jpg", ".jpeg", ".png", ".bmp"}
     )
     if not images or len({p.stem for p in images}) != len(images):
-        raise ValueError("测试图片缺失或文件主名重复")
+        raise ValueError("Test images missing or duplicate file stems")
     metadata = {}
     if a.metadata:
         with a.metadata.open(encoding="utf-8-sig", newline="") as f:
@@ -167,7 +167,7 @@ def evaluate(a):
         low=a.low,
         max_gap=a.max_gap,
     )
-    detector.candidates(cv2.imread(str(images[0])))  # 预热
+    detector.candidates(cv2.imread(str(images[0])))  # warm-up
     counts = Counter()
     groups = defaultdict(list)
     times = []
@@ -217,7 +217,7 @@ def evaluate(a):
             )
         )
     if metadata or len(records) != len(images):
-        raise ValueError("标注、图片或元数据未完整匹配")
+        raise ValueError("Labels, images, or metadata do not fully match")
     tp, fp, fn = counts["tp"], counts["fp"], counts["fn"]
     report = dict(
         images=len(records),
@@ -258,10 +258,10 @@ if __name__ == "__main__":
     parser.add_argument(
         "--estimate-range",
         action="store_true",
-        help="用自采标定对人工框底边进行参考分组",
+        help="Use self-collected calibration to group manual box bottoms by reference distance",
     )
     parser.add_argument(
-        "--video", action="append", help="前缀=已去畸变视频，可重复指定"
+        "--video", action="append", help="prefix=rectified_video; may be repeated"
     )
     parser.add_argument("--weights", type=Path, default=DEFAULT_WEIGHTS)
     parser.add_argument("--imgsz", type=int, default=960)
@@ -275,7 +275,7 @@ if __name__ == "__main__":
         "--gain",
         type=float,
         default=1.0,
-        help="静态图片亮度敏感性测试，统一乘以此系数并截断到 255",
+        help="Brightness sensitivity test on static images: multiply all channels by this factor and clip to 255",
     )
     args = parser.parse_args()
     if (
@@ -283,9 +283,9 @@ if __name__ == "__main__":
         or args.gain <= 0
         or (args.gain != 1 and args.video)
     ):
-        parser.error("--gain 必须为正且只对静态图像启用")
+        parser.error("--gain must be positive and only applies to static images")
     if args.lookahead and not args.temporal:
-        parser.error("--lookahead 需要 --temporal")
+        parser.error("--lookahead requires --temporal")
     if args.output.exists():
-        parser.error("请指定新的输出文件")
+        parser.error("Specify a new output file")
     evaluate(args)

@@ -46,5 +46,5 @@ class SplitTests(unittest.TestCase):
 
     def test_cross_split_duplicate(self):
         (self.source / "v003_a.png").write_bytes((self.source / "v001_a.png").read_bytes())
-        with self.assertRaisesRegex(ValueError, "相同图片"):
+        with self.assertRaisesRegex(ValueError, "Identical image"):
             collect(self.source, {"v002"}, {"v003"})

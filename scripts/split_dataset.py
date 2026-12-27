@@ -1,4 +1,4 @@
-"""按来源视频复制图片与 YOLO 标签，保留空标注，不改动人工标注目录。"""
+"""Copy images and YOLO labels by source video, keeping empty labels and leaving the manual annotation directory untouched."""
 
 import argparse
 import csv
@@ -21,39 +21,39 @@ SPLITS = ("train", "val", "test")
 
 def collect(source, val, test):
     if val & test:
-        raise ValueError(f"验证和测试视频重叠：{val & test}")
+        raise ValueError(f"Validation and test videos overlap: {val & test}")
     rows, seen, videos = [], {}, set()
     for image, label in pairs(source):
         vid = image.stem.split("_", 1)[0]
         if not re.fullmatch(r"v\d+", vid):
-            raise ValueError(f"无法读取视频编号：{image.name}")
+            raise ValueError(f"Cannot read video id: {image.name}")
         videos.add(vid)
         split = "val" if vid in val else "test" if vid in test else "train"
         digest = hashlib.sha256(image.read_bytes()).hexdigest()
         if digest in seen and seen[digest] != split:
-            raise ValueError(f"不同集合中有相同图片：{image.name}")
+            raise ValueError(f"Identical image found in different splits: {image.name}")
         seen[digest] = split
         with Image.open(image) as im:
             im.verify()
         rows.append((image, label, split, vid, check_label(label), digest))
     missing = (val | test) - videos
     if missing:
-        raise ValueError(f"未找到指定视频：{missing}")
+        raise ValueError(f"Specified videos not found: {missing}")
     for split in SPLITS:
         group = [r for r in rows if r[2] == split]
         positive = sum(r[4] > 0 for r in group)
         if not positive:
-            raise ValueError(f"{split} 缺少正样本")
+            raise ValueError(f"{split} has no positive samples")
         print(
-            f"{split}: {len(group)} 张，正 {positive}，负 {len(group) - positive}，"
-            f"{sum(r[4] for r in group)} 个框，视频 {sorted({r[3] for r in group})}"
+            f"{split}: {len(group)} images, positive {positive}, negative {len(group) - positive}, "
+            f"{sum(r[4] for r in group)} boxes, videos {sorted({r[3] for r in group})}"
         )
     return rows
 
 
 def build(source, dest, val, test):
     if dest.exists():
-        raise FileExistsError(f"为保护已有数据，请指定新的输出目录：{dest}")
+        raise FileExistsError(f"To protect existing data, specify a new output directory: {dest}")
     rows = collect(source, val, test)
     dest.parent.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(dir=dest.parent) as tmp:
@@ -68,13 +68,13 @@ def build(source, dest, val, test):
                 shutil.copyfile(image, stage / "images" / split / image.name)
                 shutil.copyfile(label, stage / "labels" / split / label.name)
                 writer.writerow([image.name, vid, split, count, digest])
-        # 不写绝对 path，Ultralytics 按 YAML 文件所在目录解析。
+        # Do not write an absolute path; Ultralytics resolves paths relative to the YAML file.
         (stage / "dataset.yaml").write_text(
             "train: images/train\nval: images/val\ntest: images/test\nnames:\n  0: speed_bump\n",
             encoding="utf-8",
         )
         stage.rename(dest)
-    print(f"共 {len(rows)} 张，数据配置：{dest / 'dataset.yaml'}")
+    print(f"{len(rows)} images in total; dataset config: {dest / 'dataset.yaml'}")
 
 
 if __name__ == "__main__":
@@ -83,8 +83,8 @@ if __name__ == "__main__":
     parser.add_argument(
         "-o", "--output", type=Path, default=ROOT / "datasets/speed_bump"
     )
-    # 同一地点的连续视频应划入同一集合，剩余视频归入训练集。
-    parser.add_argument("--val", nargs="+", required=True, help="验证集视频前缀，可指定多个")
-    parser.add_argument("--test", nargs="+", required=True, help="测试集视频前缀，可指定多个")
+    # Consecutive videos from the same location should go into the same split; the rest go to train.
+    parser.add_argument("--val", nargs="+", required=True, help="Validation video prefixes; multiple allowed")
+    parser.add_argument("--test", nargs="+", required=True, help="Test video prefixes; multiple allowed")
     args = parser.parse_args()
     build(args.source.resolve(), args.output.resolve(), set(args.val), set(args.test))

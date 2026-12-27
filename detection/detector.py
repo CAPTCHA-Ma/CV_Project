@@ -1,4 +1,4 @@
-"""单类减速带检测。输入为已去畸变的 BGR 图像，输出为输入画布上的 xyxy。"""
+"""Single-class speed bump detection. Input is a rectified BGR image; output is xyxy on the input canvas."""
 
 from collections import deque
 from functools import lru_cache
@@ -16,7 +16,7 @@ DEFAULT_WEIGHTS = ROOT / "weights/best.pt"
 
 
 class Detector:
-    """单个视频流复用一个模型。跨视频或跳帧时调用 reset()。"""
+    """One model instance per video stream. Call reset() when switching videos or skipping frames."""
 
     def __init__(
         self,
@@ -31,19 +31,19 @@ class Detector:
         model=None,
     ):
         if not (0 < conf <= 1 and 0 < low <= 1 and (not temporal or low <= conf)):
-            raise ValueError("检测阈值须在 (0,1] 内，多帧模式要求 low <= conf")
+            raise ValueError("Detection thresholds must be in (0, 1]; temporal mode requires low <= conf")
         if (
             not isinstance(imgsz, int)
             or imgsz <= 0
             or not isinstance(max_gap, int)
             or max_gap < 1
         ):
-            raise ValueError("imgsz 和 max_gap 必须为正整数")
+            raise ValueError("imgsz and max_gap must be positive integers")
         if model is None:
             weights = Path(weights).resolve()
             if not weights.is_file():
-                raise FileNotFoundError(f"请提供单类检测权重 {weights}")
-            # Ultralytics 导入会全局禁用 OpenCV 并行，保留调用方的稳像线程设置。
+                raise FileNotFoundError(f"Provide single-class detection weights: {weights}")
+            # Importing Ultralytics globally disables OpenCV threading; restore the caller's stabilizer thread setting.
             threads = cv2.getNumThreads()
             try:
                 from ultralytics import YOLO
@@ -53,7 +53,7 @@ class Detector:
                 if cv2.getNumThreads() != threads:
                     cv2.setNumThreads(threads)
         if model.task != "detect" or model.names != {0: "speed_bump"}:
-            raise ValueError("需要类别 0 为 speed_bump 的单类检测模型")
+            raise ValueError("Expected a single-class model whose class 0 is speed_bump")
         self.model = model
         self.imgsz, self.device = imgsz, device
         self.conf, self.low = conf, low
@@ -73,7 +73,7 @@ class Detector:
             or frame.shape[2] != 3
             or not frame.size
         ):
-            raise ValueError("期望非空 uint8 BGR 图像")
+            raise ValueError("Expected a non-empty uint8 BGR image")
         threshold = self.low if self.temporal else self.conf
         result = self.model.predict(
             source=frame,
@@ -83,9 +83,9 @@ class Detector:
             verbose=False,
             save=False,
         )[0]
-        # Ultralytics Results.boxes.xyxy 已还原至 orig_shape，禁止再次缩放。
+        # Ultralytics Results.boxes.xyxy is already mapped back to orig_shape; do not rescale again.
         if tuple(result.orig_shape) != frame.shape[:2]:
-            raise ValueError("模型返回的原图尺寸与检测输入不一致")
+            raise ValueError("Model returned an orig_shape that does not match the detection input")
         boxes = result.boxes
         if boxes is None:
             return []
@@ -126,13 +126,13 @@ class Detector:
         return [dets[i] for i in sorted(indices)]
 
     def stream(self, frames, lookahead=0):
-        """按输入顺序返回 (帧号, 对应图像, 检测列表, 推理及关联毫秒数)。"""
+        """Yield (frame_index, image, detections, inference_and_association_ms) in input order."""
         if (
             not isinstance(lookahead, int)
             or not 0 <= lookahead <= self.max_gap
             or (lookahead and not self.temporal)
         ):
-            raise ValueError("前视需要开启多帧模式，前视帧数必须在 0 到 max_gap 之间")
+            raise ValueError("Lookahead requires temporal mode and must be between 0 and max_gap")
         self.reset()
         pending = deque()
 
@@ -143,7 +143,7 @@ class Detector:
                 backward = Association(self.conf, self.max_gap)
                 for _, future, boxes, _, _ in reversed(pending):
                     backward.step(boxes, future.shape[0])
-                # 只补充当前帧弱候选，不恢复正向时已拒绝的跨带强框。
+                # Only add back weak candidates for the current frame; do not restore strong boxes already rejected by the forward pass.
                 keep |= {
                     i
                     for i in backward.step(dets, image.shape[0])

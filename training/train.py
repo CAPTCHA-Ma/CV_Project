@@ -1,4 +1,4 @@
-"""使用单类数据训练减速带模型，独立测试需显式指定包含 test 的配置。"""
+"""Train the speed-bump model on single-class data; independent testing requires an explicit config containing test."""
 
 import argparse
 from pathlib import Path
@@ -26,26 +26,26 @@ def main():
     parser.add_argument("--device", default="0")
     parser.add_argument("--seed", type=int, default=42)
     mode = parser.add_mutually_exclusive_group()
-    mode.add_argument("--resume", type=Path, help="从同一次训练的 last.pt 继续")
-    mode.add_argument("--evaluate", type=Path, help="只评估指定权重")
+    mode.add_argument("--resume", type=Path, help="Resume from last.pt of the same training run")
+    mode.add_argument("--evaluate", type=Path, help="Only evaluate the given weights")
     parser.add_argument(
         "--skip-test",
         action="store_true",
-        help="仅训练和验证，适用于无 test 的外部数据",
+        help="Train and validate only; for external data without test",
     )
     args = parser.parse_args()
     checkpoint = (args.resume or args.evaluate or args.weights).resolve()
     if not checkpoint.is_file() or (not args.resume and not args.data.is_file()):
-        parser.error("请检查权重文件和数据集配置路径")
+        parser.error("Check the weights file and dataset config path")
     if args.evaluate and args.skip_test:
-        parser.error("--evaluate 与 --skip-test 不能同时指定")
+        parser.error("--evaluate and --skip-test cannot be used together")
     data = args.data.resolve()
     if not args.evaluate:
         from ultralytics import YOLO
 
         model = YOLO(str(checkpoint))
         if model.task != "detect":
-            parser.error("请使用目标检测权重")
+            parser.error("Please use object-detection weights")
         if args.resume:
             model.train(resume=True, device=args.device, workers=args.workers)
             data = Path(model.trainer.args.data)
@@ -71,7 +71,7 @@ def main():
         checkpoint = Path(model.trainer.best)
         if not checkpoint.is_file():
             raise FileNotFoundError(checkpoint)
-        print(f"最佳权重 {checkpoint}")
+        print(f"Best weights: {checkpoint}")
         if args.skip_test:
             return
         del model

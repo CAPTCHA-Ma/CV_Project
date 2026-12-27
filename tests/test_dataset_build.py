@@ -1,4 +1,4 @@
-"""使用合成图像验证标注校验、按来源划分和坐标迁移。"""
+"""Validate label checking, source-based splitting, and coordinate migration with synthetic images."""
 
 import csv
 import json
@@ -36,18 +36,18 @@ class DatasetTests(unittest.TestCase):
         (folder / (name + ".txt")).write_text(label)
 
     def test_generate_and_clean_unicode(self):
-        source = self.root / "原始 图片"
+        source = self.root / "raw images"
         source.mkdir()
         labels = "1 .35 .5 .18 .07\n1 .65 .5 .18 .07\n"
         for n in (1, 2):
-            self.sample(source, f"道路_{n}", 60 * n, labels)
-        output = self.root / "裁剪结果"
+            self.sample(source, f"road_{n}", 60 * n, labels)
+        output = self.root / "crops"
         generate(source, output)
-        clean(source, self.root / "清洗")
-        self.assertEqual(audit(self.root / "清洗/external"), (2, 0, 4))
+        clean(source, self.root / "clean")
+        self.assertEqual(audit(self.root / "clean/external"), (2, 0, 4))
         self.assertEqual(
             {p.stem for p in output.glob("*.jpg")},
-            {"道路_1_fov169", "道路_1_pair0", "道路_1_pair1"},
+            {"road_1_fov169", "road_1_pair0", "road_1_pair1"},
         )
         for p in output.glob("*.jpg"):
             h, w = read_image(p).shape[:2]
@@ -86,7 +86,7 @@ class DatasetTests(unittest.TestCase):
         path = self.raw / "road.mp4"
         video = cv2.VideoWriter(str(path), cv2.VideoWriter_fourcc(*"mp4v"), 10, size)
         if not video.isOpened():
-            self.skipTest("OpenCV 缺少 mp4v 编码器")
+            self.skipTest("OpenCV lacks the mp4v encoder")
         texture = np.random.default_rng(42).integers(
             0, 256, (180, 320, 3), dtype=np.uint8
         )
@@ -144,7 +144,7 @@ class DatasetTests(unittest.TestCase):
         self.sample(self.raw, "a", 20, "")
         self.assertEqual(audit(self.raw), (1, 1, 0))
         (self.raw / "a.txt").write_text("0 .5 .5 .4 .1\n" * 2)
-        with self.assertRaisesRegex(ValueError, "重复"):
+        with self.assertRaisesRegex(ValueError, "duplicate"):
             audit(self.raw)
 
     def test_external(self):

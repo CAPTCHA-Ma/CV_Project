@@ -1,4 +1,4 @@
-"""检查单类 YOLO 图像、标签配对和归一化坐标，空 TXT 表示负样本。"""
+"""Validate single-class YOLO images, label pairing, and normalized coordinates; an empty TXT is a negative sample."""
 
 import argparse
 import math
@@ -16,15 +16,15 @@ def check_label(path):
             continue
         fields = line.split()
         if len(fields) != 5 or fields[0] != "0":
-            raise ValueError(f"{path}:{number} 需要类别 0 和四个坐标")
+            raise ValueError(f"{path}:{number} requires class 0 and four coordinates")
         x, y, w, h = map(float, fields[1:])
         if not all(math.isfinite(v) and 0 <= v <= 1 for v in (x, y, w, h)) or (
             min(w, h) <= 0
             or min(x - w / 2, y - h / 2, 1 - x - w / 2, 1 - y - h / 2) < -1e-5
         ):
-            raise ValueError(f"{path}:{number} 标注框无效或越界")
+            raise ValueError(f"{path}:{number} box is invalid or out of bounds")
         if (x, y, w, h) in boxes:
-            raise ValueError(f"{path}:{number} 标注框重复")
+            raise ValueError(f"{path}:{number} duplicate box")
         boxes.add((x, y, w, h))
     return len(boxes)
 
@@ -39,7 +39,7 @@ def pairs(source, labels_dir=None):
     stems = {p.stem for p in images}
     if not images or len(stems) != len(images) or stems != labels.keys():
         raise ValueError(
-            f"请检查图片与同名 TXT 是否一一对应：{sorted(stems ^ labels.keys())[:5]}"
+            f"Check that images and same-named TXT files match one-to-one: {sorted(stems ^ labels.keys())[:5]}"
         )
     for image in images:
         yield image, labels[image.stem]
@@ -55,7 +55,7 @@ def audit(source):
 
 
 def audit_dataset(root):
-    """按划分、文件名、图像及标签内容生成可跨目录复核的数据版本指纹。"""
+    """Build a portable dataset version fingerprint from splits, file names, image bytes, and label content."""
     config = yaml.safe_load((root / "dataset.yaml").read_text(encoding="utf-8"))
     splits = ["train", "val"] + (["test"] if config.get("test") else [])
     version = hashlib.sha256()
@@ -76,13 +76,13 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("source", type=Path)
     parser.add_argument(
-        "--dataset", action="store_true", help="核对构建后的标准 images/labels 目录"
+        "--dataset", action="store_true", help="Verify a built standard images/labels directory"
     )
     args = parser.parse_args()
     if args.dataset:
         summary, version = audit_dataset(args.source)
         for split, values in summary.items():
-            print(split, "图片 %d，空标签 %d，框 %d" % values)
+            print(split, "images %d, empty labels %d, boxes %d" % values)
         print("SHA256", version)
     else:
-        print("图片 %d，空标签 %d，框 %d" % audit(args.source))
+        print("images %d, empty labels %d, boxes %d" % audit(args.source))

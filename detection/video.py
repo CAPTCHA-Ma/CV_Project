@@ -1,4 +1,4 @@
-"""用原始摄像头、原始视频或已校正视频独立验证检测与测距接口。"""
+"""Independently verify the detection and measurement interfaces on a raw camera, raw video, or rectified video."""
 
 import argparse
 import json
@@ -25,7 +25,7 @@ def frames(cap, rectified, limit):
 
 
 def stabilized_stream(detector, seq, lookahead, stabilize):
-    # YOLO 的前视会延迟输出，始终按帧号配对，避免使用最新帧的位移场。
+    # YOLO lookahead delays output; always pair by frame index so the latest frame's displacement field is never used.
     pending = deque()
     with closing(prepare_frames(seq, stabilize)) as stream:
 
@@ -37,7 +37,7 @@ def stabilized_stream(detector, seq, lookahead, stabilize):
         for index, frame, results, ms in detector.stream(inputs(), lookahead):
             n, mapping, stabilize_ms = pending.popleft()
             if n != index:
-                raise RuntimeError("稳像和检测的帧号不一致")
+                raise RuntimeError("Stabilization and detection frame indices do not match")
             yield index, frame, results, ms, mapping, stabilize_ms
 
 
@@ -105,7 +105,7 @@ def run(a):
             if a.output:
                 if writer is None:
                     if not 0 < fps < 1000:
-                        raise ValueError("无法读取源帧率")
+                        raise ValueError("Cannot read source frame rate")
                     a.output.parent.mkdir(exist_ok=True, parents=True)
                     writer = cv2.VideoWriter(
                         str(a.output),
@@ -133,7 +133,7 @@ def run(a):
                 if cv2.waitKey(1) & 255 in (27, ord("q")):
                     break
         if not count:
-            raise OSError("未读取到有效帧")
+            raise OSError("No valid frames were read")
     finally:
         if stream is not None:
             stream.close()
@@ -146,20 +146,20 @@ def run(a):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("source", help="相机编号或视频路径")
+    parser.add_argument("source", help="Camera index or video path")
     parser.add_argument(
-        "--rectified", action="store_true", help="输入已校正，跳过去畸变"
+        "--rectified", action="store_true", help="Input is already rectified; skip undistortion"
     )
     parser.add_argument(
-        "--measure", action="store_true", help="仅用于符合标定的原始相机画面"
+        "--measure", action="store_true", help="For raw camera frames matching the calibration only"
     )
     parser.add_argument(
         "--contact-method",
         choices=("p0", "center", "p1"),
         default="center",
-        help="测距参考点：p0 底边中点、center 框对角线中点、p1 前缘精定位",
+        help="Distance reference point: p0 bottom-centre, center box diagonal intersection, p1 front-edge refinement",
     )
-    parser.add_argument("--output", type=Path, help="保存标框 MP4")
+    parser.add_argument("--output", type=Path, help="Save annotated MP4")
     parser.add_argument("--display", action="store_true")
     parser.add_argument("--max-frames", type=int, default=0)
     parser.add_argument("--weights", type=Path, default=DEFAULT_WEIGHTS)
@@ -172,13 +172,13 @@ if __name__ == "__main__":
         "--stabilize",
         action=argparse.BooleanOptionalAction,
         default=None,
-        help="YOLO 前实时稳像，原始输入默认开启，--rectified 默认关闭",
+        help="Real-time stabilization before YOLO; enabled by default for raw input, disabled for --rectified",
     )
     parser.add_argument("--temporal", action="store_true")
     parser.add_argument("--lookahead", type=int, default=0)
     args = parser.parse_args()
     if args.measure and args.rectified:
-        parser.error("已稳像画面可能偏离地面标定，测距请使用原始相机输入")
+        parser.error("Stabilized frames may deviate from the ground calibration; use raw camera input for measurement")
     if args.max_frames < 0 or (args.output and args.output.exists()):
-        parser.error("帧数上限不能为负，输出路径必须是新文件")
+        parser.error("Frame limit must be non-negative and the output path must be a new file")
     run(args)

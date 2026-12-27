@@ -1,7 +1,7 @@
-# 供实时入口 detect(frame) 使用，权重路径相对仓库根目录。
+# Used by the real-time detect(frame) entry; weights path is relative to the repo root.
 weights: weights/best.pt
 imgsz: 960
-device: null  # 自动选择，或指定 cpu、"0"
+device: null  # auto-select, or specify cpu or "0"
 conf: 0.25
 temporal: false
 low: 0.10

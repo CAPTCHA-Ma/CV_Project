@@ -1,4 +1,4 @@
-"""清洗外部道路图片，去除翻转副本，将减速带从类别 1 映射为 0。"""
+"""Clean external road images, remove flipped copies, and map speed bumps from class 1 to 0."""
 
 from pathlib import Path
 from collections import Counter
@@ -75,7 +75,7 @@ def inspect(p):
 def clean(source, output):
     paths = sorted(source.glob("*.jpg"), key=lambda p: ("_flip" in p.stem, p.name))
     if not paths or {p.stem for p in paths} != {p.stem for p in source.glob("*.txt")}:
-        raise ValueError("需要一一对应的 JPG/TXT 文件")
+        raise ValueError("One-to-one JPG/TXT files are required")
     output.mkdir(parents=True, exist_ok=False)
     dst = output / "external"
     dst.mkdir()

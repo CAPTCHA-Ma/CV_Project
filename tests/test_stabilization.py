@@ -1,4 +1,4 @@
-"""稳像在推理前执行，几何计算仍使用同一帧的原标定坐标。"""
+"""Stabilization runs before inference; geometry still uses the same frame's original calibration coordinates."""
 
 import unittest
 from unittest.mock import patch

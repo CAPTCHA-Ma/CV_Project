@@ -1,4 +1,4 @@
-"""抽帧回归测试，不需要模型权重或实拍素材。"""
+"""Frame extraction regression tests; no model weights or real footage needed."""
 
 import csv
 import tempfile
@@ -21,14 +21,14 @@ class FrameTests(unittest.TestCase):
     def test_export(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            video = root / "测试.avi"
+            video = root / "test.avi"
             writer = cv2.VideoWriter(str(video), cv2.VideoWriter_fourcc(*"MJPG"),
                                      10, (320, 180))
             self.assertTrue(writer.isOpened())
             sharp = np.random.default_rng(3).integers(0, 256, (180, 320, 3), dtype=np.uint8)
             try:
                 for i in range(20):
-                    # 第一、二个窗口的最佳帧重复，第三个窗口有新内容。
+                    # The best frames of the first two windows repeat; the third window has new content.
                     frame = sharp if i in (3, 7) else 255 - sharp if i == 12 else np.zeros_like(sharp)
                     writer.write(frame)
             finally:

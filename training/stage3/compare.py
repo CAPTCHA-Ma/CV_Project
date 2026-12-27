@@ -136,34 +136,41 @@ if __name__ == "__main__":
         evaluate("Stage3", best, items)[0],
     ]
     lines = [
-        "# 第三阶段验证结果",
+        "# Stage 3 validation results",
         "",
-        f"以第二阶段最佳权重为起点，训练 {done['epochs']} 轮。验证集 mAP50–95 最高的轮次为第 {done['best']['epoch']} 轮。训练集含 1211 张图，其中 205 张为空标签。",
+        f"Starting from the Stage 2 best weights, trained for {done['epochs']} epochs. "
+        f"The epoch with the highest validation mAP50-95 is epoch {done['best']['epoch']}. "
+        "The training set has 1211 images, of which 205 are empty labels.",
         "",
-        "沿用自采验证集 183 张图，包含 152 个目标和 77 张空标签图。输入 960，批量 8。固定置信度 0.25，按得分降序在同图内以 IoU ≥ 0.5 一对一匹配。mAP 使用完整置信度曲线。未使用独立测试集。",
+        "Same self-collected validation split of 183 images, with 152 targets and 77 empty-label images. "
+        "Input 960, batch 8. Fixed confidence 0.25, matched one-to-one within each image by descending score "
+        "with IoU >= 0.5. mAP uses the full confidence curve. The independent test set was not used.",
         "",
-        "|阶段|mAP50|mAP50–95|",
+        "|Stage|mAP50|mAP50-95|",
         "|---|---:|---:|",
     ]
     for r in results:
         lines.append(f"|{r['stage']}|{r['map50']:.2%}|{r['map95']:.2%}|")
     lines += [
         "",
-        "|视频|阶段|正确|误检|漏检|精确率|召回率|F1|空图误报数/空图数|",
+        "|Video|Stage|TP|FP|FN|Precision|Recall|F1|Empty-image alarms/empty images|",
         "|---|---|---:|---:|---:|---:|---:|---:|---:|",
     ]
-    for v in ["合计", *results[0]["videos"]]:
+    for v in ["Total", *results[0]["videos"]]:
         for r in results:
-            a = r["all"] if v == "合计" else r["videos"][v]
-            alarm = f"{a['alarms']}/{a['empty']}" if a["empty"] else "—"
-            p = f"{a['precision']:.2%}" if a["tp"] + a["fp"] else "—"
-            recall = f"{a['recall']:.2%}" if a["tp"] + a["fn"] else "—"
+            a = r["all"] if v == "Total" else r["videos"][v]
+            alarm = f"{a['alarms']}/{a['empty']}" if a["empty"] else "-"
+            p = f"{a['precision']:.2%}" if a["tp"] + a["fp"] else "-"
+            recall = f"{a['recall']:.2%}" if a["tp"] + a["fn"] else "-"
             lines.append(
                 f"|{v}|{r['stage']}|{a['tp']}|{a['fp']}|{a['fn']}|{p}|{recall}|{a['f1']:.2%}|{alarm}|"
             )
     lines += [
         "",
-        "验证集参与早停和权重选择。同一视频的相邻帧相关，结果只反映这四段视频。各阶段同时改变了训练样本和优化参数，无法单独量化困难负样本的贡献。",
+        "The validation split was used for early stopping and weight selection. Adjacent frames from the same "
+        "video are correlated, so the results reflect only these four videos. Each stage changes both the "
+        "training samples and the optimization parameters, so the contribution of the hard negatives alone "
+        "cannot be quantified.",
     ]
     (root / "comparison.md").write_text("\n".join(lines) + "\n", encoding="utf8")
     print("COMPARISON_COMPLETE")

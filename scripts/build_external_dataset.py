@@ -1,4 +1,4 @@
-"""整段留出验证序列，从训练帧中选取双目标和宽视野裁剪样本。"""
+"""Hold out whole validation sequences and pick paired-bump and wide-FOV crops from training frames."""
 
 import argparse
 from pathlib import Path
@@ -16,7 +16,7 @@ def build(source, crops, output, holdout, seed=42, pair=1200, fov=800):
     if output.exists():
         raise FileExistsError(output)
     if not source.is_dir() or not crops.is_dir() or not holdout or min(pair, fov) < 0:
-        raise ValueError("检查输入目录、留出序列和裁剪配额")
+        raise ValueError("Check input directories, holdout sequence, and crop quotas")
     output.parent.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(dir=output.parent) as tmp:
         root = Path(tmp) / "dataset"
@@ -28,7 +28,7 @@ def populate(source, crops, root, holdout, seed, pair, fov):
     rng = random.Random(seed)
     originals = {p.stem.removesuffix("_flip"): p for p in source.glob("*.jpg")}
     if not originals or len(originals) != len(list(source.glob("*.jpg"))):
-        raise ValueError("请先清洗原图和翻转副本")
+        raise ValueError("Clean the original images and flipped copies first")
     rows = []
     pixels = set()
     pools = defaultdict(dict)
@@ -58,7 +58,7 @@ def populate(source, crops, root, holdout, seed, pair, fov):
         digest = hashlib.sha256(p.read_bytes()).hexdigest()
         if digest in pixels:
             if kind == "original":
-                raise ValueError(f"原图重复 {p}")
+                raise ValueError(f"Duplicate original image: {p}")
             return False
         pixels.add(digest)
         shutil.copyfile(p, root / "images" / split / p.name)
@@ -100,7 +100,7 @@ def populate(source, crops, root, holdout, seed, pair, fov):
             sum(r[4] == 0 for r in group),
         )
         if not any(r[4] for r in group):
-            raise ValueError(f"{split} 缺少正样本")
+            raise ValueError(f"{split} has no positive samples")
     (root / "dataset.yaml").write_text(
         "train: images/train\nval: images/val\nnames: [speed_bump]\n"
     )
@@ -128,7 +128,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     for key in ("source", "crops", "output"):
         parser.add_argument(key, type=Path)
-    parser.add_argument("--holdout", required=True, help="验证序列的文件名前缀，不含末尾下划线")
+    parser.add_argument("--holdout", required=True, help="File name prefix of the holdout validation sequence, without trailing underscore")
     for key, n in (("seed", 42), ("pair", 1200), ("fov", 800)):
         parser.add_argument("--" + key, type=int, default=n)
     build(**vars(parser.parse_args()))

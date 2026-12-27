@@ -1,4 +1,4 @@
-"""生成 16:9 道路视野和双目标裁剪图。保留行人 0、减速带 1，供外部数据划分时筛选。"""
+"""Generate 16:9 road-FOV and paired-bump crops. Keep person 0 and speed bump 1 so external dataset splitting can filter them."""
 
 import argparse
 import sys
@@ -197,7 +197,7 @@ def generate(source, output):
                     if res is not None:
                         made += 1
 
-    print("生成裁剪图", made)
+    print("Generated crops:", made)
 
 
 if __name__ == "__main__":

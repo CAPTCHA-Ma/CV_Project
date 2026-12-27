@@ -1,4 +1,4 @@
-# 自采示例。构建脚本也会在输出目录生成独立的 dataset.yaml。
+# Self-collected example. Build scripts also generate a standalone dataset.yaml in the output directory.
 train: ../datasets/speed_bump/images/train
 val: ../datasets/speed_bump/images/val
 test: ../datasets/speed_bump/images/test

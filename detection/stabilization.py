@@ -1,4 +1,4 @@
-"""基于去畸变帧的实时稳像。每帧保留稳像画布到标定画布的逆采样场。"""
+"""Real-time stabilization on rectified frames. Each frame keeps the inverse sampling field from the stabilized canvas to the calibration canvas."""
 
 from dataclasses import dataclass
 from concurrent.futures import ThreadPoolExecutor
@@ -24,7 +24,7 @@ _camera = lru_cache(maxsize=1)(load_camera)
 
 @dataclass(frozen=True)
 class FrameMap:
-    """offsets 为逆向位移，单位是输入像素。空场表示恒等映射。"""
+    """offsets is the backward displacement in input pixels; None means identity mapping."""
 
     offsets: np.ndarray | None = None
 
@@ -33,7 +33,7 @@ class FrameMap:
             return frame
         h, w = frame.shape[:2]
         delta = cv2.resize(self.offsets, (w, h), interpolation=cv2.INTER_LINEAR)
-        # 相对采样避免每帧生成全尺寸恒等网格。兼容不支持相对映射的 OpenCV。
+        # Relative sampling avoids building a full-size identity grid every frame. Fall back for OpenCV without relative maps.
         flags = cv2.INTER_LINEAR
         if hasattr(cv2, "WARP_RELATIVE_MAP"):
             flags |= cv2.WARP_RELATIVE_MAP
@@ -43,7 +43,7 @@ class FrameMap:
         return cv2.remap(frame, delta, None, flags, borderMode=cv2.BORDER_CONSTANT)
 
     def calibrated(self, points, size):
-        """复用 resize 的半像素中心和边界规则，在同一位移场上双线性插值。"""
+        """Bilinear interpolation on the same displacement field, matching resize half-pixel centre and border rules."""
         p = np.asarray(points, dtype=float)
         if self.offsets is None:
             return p
@@ -61,7 +61,7 @@ class FrameMap:
         )
 
     def contacts(self, rectified, bbox, method="p0"):
-        """返回 (显示点, 测距点)。前缘拟合必须在原标定画布中进行。"""
+        """Return (display_point, calibrated_point). Front-edge fitting must run on the original calibration canvas."""
         if self.offsets is None:
             point = extract_contact_point(rectified, bbox, method=method)
             return point, point
@@ -100,7 +100,7 @@ class FrameMap:
                     return tuple(map(float, display)), refined
         elif method != "p0":
             raise ValueError(method)
-        # 局部变形后，外接框底边中点通常不等于原检测框底边中点的映射。
+        # After local warping, the bottom-centre of the bounding box usually differs from the mapped bottom-centre of the original detection box.
         u, v = xy[-1]
         if not is_measurable(_camera(), u, v):
             return None, None
@@ -108,7 +108,7 @@ class FrameMap:
 
 
 class RealtimeStabilizer:
-    """因果网格补偿。只保留上一帧灰度图和小尺寸网格，不缓冲视频。"""
+    """Causal mesh compensation. Keeps only the previous gray frame and a small mesh; does not buffer video."""
 
     def __init__(self):
         self.mesh = None
@@ -117,7 +117,7 @@ class RealtimeStabilizer:
     def apply(self, frame):
         h, w = frame.shape[:2]
         if self.mesh is None or tuple(self.mesh.size) != (w, h):
-            # 仅复用网格拟合和双向光流，不调用离线窗口或离线渲染。
+            # Reuse mesh fitting and bidirectional optical flow only; no offline window or offline rendering.
             self.mesh = SensorMeshWarp((w, h), 30, None)
             tw = min(512, w)
             self.mesh.track_size = (tw, max(1, round(tw * h / w)))
@@ -130,7 +130,7 @@ class RealtimeStabilizer:
         if mesh.previous is not None and cv2.absdiff(gray, mesh.previous).mean() < 45:
             points = mesh._matched_points(gray)
             if points is not None:
-                # 去畸变黑边固定在画布上，排除上下边缘的伪静止角点。
+                # The rectified black border is fixed on the canvas; exclude pseudo-static corners near the top and bottom edges.
                 old, new = points
                 keep = (old[:, 1] > 0.10 * h) & (old[:, 1] < 0.94 * h)
                 motion = mesh.fit((old[keep], new[keep]))
@@ -138,11 +138,11 @@ class RealtimeStabilizer:
         if motion is None or not np.isfinite(motion).all():
             self.offsets = None
             return frame, FrameMap()
-        # 平滑相机路径的高频分量。逆采样位置跟随当前画面的运动，
-        # 每帧衰减，持续平移和前进时不会无限积累补偿量。
+        # Smooth the high-frequency component of the camera path. The inverse sampling position follows the current frame motion
+        # and decays every frame, so continuous translation or forward motion does not accumulate unbounded compensation.
         previous = 0 if self.offsets is None else self.offsets
         displacement = 0.8 * (previous + motion)
-        # 限制幅度及局部梯度，避免错误光流引起大黑边或网格折叠。
+        # Limit magnitude and local gradient so bad optical flow cannot create large black borders or fold the mesh.
         spacing = mesh.size / [mesh.nx, mesh.ny]
         slope = sum(
             np.abs(np.diff(displacement, axis=k)).max(axis=(0, 1)) / spacing[1 - k]
@@ -178,7 +178,7 @@ class PreparedFrame:
 
 
 def prepare_frames(frames, stabilize, rectify=None):
-    """单工作线程顺序准备下一帧，与当前帧推理重叠，不等待未来帧来稳像。"""
+    """Prepare the next frame sequentially in one worker thread, overlapping with current-frame inference and never waiting for future frames to stabilize."""
     if not stabilize:
         for frame in frames:
             yield PreparedFrame.prepare(frame, None, rectify)

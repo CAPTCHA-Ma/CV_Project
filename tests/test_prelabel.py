@@ -1,4 +1,4 @@
-"""预标注格式与输出保护测试，无需运行 Darknet。"""
+"""Pre-label format and output protection tests; no Darknet needed."""
 
 import tempfile
 import unittest
@@ -23,9 +23,9 @@ class PrelabelTests(unittest.TestCase):
 
     def test_pairs_and_protection(self):
         with tempfile.TemporaryDirectory() as tmp:
-            source = Path(tmp) / "原图"
+            source = Path(tmp) / "source"
             source.mkdir()
-            output = Path(tmp) / "待审查"
+            output = Path(tmp) / "review"
             (source / "a.01.jpg").write_bytes(b"a")
             (source / "b.png").write_bytes(b"b")
             items = collect(source, output)

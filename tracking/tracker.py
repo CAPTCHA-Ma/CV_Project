@@ -5,7 +5,7 @@ Short misses and disappearance follow ``docs/interface.md`` ⑦:
 * a detection that overlaps a live track keeps that ``track_id``, so a bump that
   is missed for a few frames and comes back is still the same target;
 * a track that is unmatched for more than ``max_age`` frames is dropped and its
-  id is never reused, which is how "目标消失" is represented;
+  id is never reused, which is how "target disappeared" is represented;
 * missed tracks are **not** returned by :meth:`Tracker.associate`, so no ghost
   box is drawn from a stale position.
 """

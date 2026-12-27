@@ -1,4 +1,4 @@
-"""离线网格稳像。双向跟踪、网格拟合与时序平滑均在原始传感器坐标中完成。"""
+"""Offline mesh stabilization. Bidirectional tracking, mesh fitting, and temporal smoothing all run in raw sensor coordinates."""
 
 from collections import deque
 
@@ -13,7 +13,7 @@ class SensorMeshWarp:
     def __init__(self, size, fps, render):
         self.size = np.asarray(size)
 
-        # 扫描行方向允许较细的起伏，水平方向用较少节点保持物体形状。
+        # Allow finer variation along the scan-line direction; use fewer horizontal nodes to preserve object shape.
         self.ny, self.nx = 33, 7
         self.count = self.ny * self.nx
         self.spacing = (self.size - 1) / [self.nx - 1, self.ny - 1]
@@ -38,7 +38,7 @@ class SensorMeshWarp:
     def _spatial_penalty(self):
         eye = np.eye(self.count).reshape(self.ny, self.nx, self.count)
         penalty = 0.007 * np.eye(self.count)
-        # 一阶项限制缺少纹理处的外推，二阶项及混合项约束局部拉伸和剪切。
+        # First-order terms limit extrapolation in texture-poor areas; second-order and mixed terms constrain local stretch and shear.
         for axis, slope, bend in [(0, 0.04, 0.26), (1, 0.09, 1.25)]:
             for order, weight in [(1, slope), (2, bend)]:
                 diff = np.diff(eye, n=order, axis=axis).reshape(-1, self.count)
@@ -66,7 +66,7 @@ class SensorMeshWarp:
         if len(old) < 24 or np.any(np.ptp(old, axis=0) < 0.35 * self.size):
             return None
         indices, basis = self._basis(old)
-        # 限制每小块的总权重，避免路面标记、树枝等纹理密集区域主导拟合。
+        # Cap the total weight per small cell so texture-dense areas such as road markings or branches do not dominate the fit.
         cells = np.floor(old / self.spacing * [3, 1]).astype(int)
         cells = np.clip(cells, 0, [3 * self.nx - 1, self.ny - 1])
         ids = cells[:, 1] * 3 * self.nx + cells[:, 0]
@@ -75,7 +75,7 @@ class SensorMeshWarp:
         translation = np.median(delta, axis=0)
         residual = delta - translation
 
-        # 每个角点仅涉及四个节点，即正规方程中 4×4 个元素。
+        # Each corner touches four nodes, i.e. a 4x4 block in the normal equations.
         pairs = (indices[:, :, None] * self.count + indices[:, None, :]).ravel()
         products = basis[:, :, None] * basis[:, None, :]
         weights = base_weights
@@ -116,13 +116,13 @@ class SensorMeshWarp:
         )
 
     def _smoothed_displacement(self):
-        # 从当前帧出发沿运动场追踪同一批点，避免直接相加不同时刻、不同位置的位移。
+        # Track the same points along the motion field from the current frame instead of adding displacements from different times and positions.
         times = [0]
         positions = [np.zeros_like(self.nodes)]
         for direction, flows in [(-1, reversed(self.past)), (1, self.future)]:
             xy = self.nodes.copy()
             for distance, flow in enumerate(flows, 1):
-                if flow is None:  # 匹配中断处为窗口边界
+                if flow is None:  # a gap in matching marks the window boundary
                     break
                 if direction == 1:
                     xy += self._sample(flow, xy)
@@ -141,7 +141,7 @@ class SensorMeshWarp:
         s0, s1, s2 = w.sum(), w @ t, w @ (t * t)
         weights = w * (s2 - s1 * t) / (s0 * s2 - s1 * s1)
         field = np.einsum("i,ijkl->jkl", weights, paths)
-        # 约束前向映射位移梯度，避免折叠并使后续逆映射迭代收敛。
+        # Bound the forward displacement gradient to avoid folding and make the inverse-map iteration converge.
         slopes = [
             np.max(abs(np.diff(field, axis=axis)), axis=(0, 1)) / spacing
             for axis, spacing in [(1, self.spacing[0]), (0, self.spacing[1])]
@@ -175,7 +175,7 @@ class SensorMeshWarp:
             yield self._emit()
 
     def _matched_points(self, gray):
-        # 避免纹理丰富的树木、建筑占满角点预算，给路面和边缘留出观测。
+        # Keep texture-rich trees and buildings from using up the corner budget; leave observations for the road and edges.
         h, w = self.previous.shape
         batches = []
         cols, rows, count, quality = (8, 6, 22, 0.008)
@@ -197,7 +197,7 @@ class SensorMeshWarp:
         if matched is None:
             return None
         valid = (status.ravel() == 1) & (error.ravel() < 35)
-        # 遮挡、反光和快速形变会造成单向误匹配，用反向跟踪检查闭合误差。
+        # Occlusion, glare, and fast deformation cause one-way mismatches; use backward tracking to check closure error.
         back, tracked, _ = cv2.calcOpticalFlowPyrLK(
             gray, self.previous, matched, None, winSize=(21, 21), maxLevel=3
         )

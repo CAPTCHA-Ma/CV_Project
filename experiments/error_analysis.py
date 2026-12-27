@@ -216,64 +216,65 @@ def _format(value, digits=3):
 def format_summary(metrics, log_path="", truth_path="", jump_threshold=0.3):
     """Render the report as Markdown."""
     lines = [
-        "# 误差与实时性分析",
+        "# Error and real-time analysis",
         "",
-        f"- 日志：`{log_path}`",
-        f"- 真值：`{truth_path}`",
-        f"- 跳变阈值：{jump_threshold:g} m",
+        f"- Log: `{log_path}`",
+        f"- Truth: `{truth_path}`",
+        f"- Jump threshold: {jump_threshold:g} m",
         "",
-        "## 覆盖",
+        "## Coverage",
         "",
-        "| 指标 | 数值 |",
+        "| Metric | Value |",
         "| --- | --- |",
-        f"| 处理帧数 | {metrics['frames']} |",
-        f"| 检测框数 | {metrics['detections']} |",
-        f"| 有检测的帧占比 | {_format(metrics['detection_rate'], 1)} % |",
-        f"| 检测中距离有效占比 | {_format(metrics['valid_rate'], 1)} % |",
-        f"| 真值帧数 | {metrics['truth_frames']} |",
-        f"| 参与误差统计的检测数 | {metrics['scored_detections']} |",
+        f"| Frames processed | {metrics['frames']} |",
+        f"| Detection boxes | {metrics['detections']} |",
+        f"| Frames with detections | {_format(metrics['detection_rate'], 1)} % |",
+        f"| Valid-distance detections | {_format(metrics['valid_rate'], 1)} % |",
+        f"| Truth frames | {metrics['truth_frames']} |",
+        f"| Detections scored | {metrics['scored_detections']} |",
         "",
-        "## 距离误差（对照真值）",
+        "## Distance error (against truth)",
         "",
-        "| 指标 | 原始 | 滤波后 |",
+        "| Metric | Raw | Filtered |",
         "| --- | --- | --- |",
         f"| MAE (m) | {_format(metrics['raw_mae'])} | {_format(metrics['filtered_mae'])} |",
         f"| RMSE (m) | {_format(metrics['raw_rmse'])} | {_format(metrics['filtered_rmse'])} |",
         f"| MAPE (%) | {_format(metrics['raw_mape'], 1)} | {_format(metrics['filtered_mape'], 1)} |",
-        f"| 偏差均值 (m) | {_format(metrics['raw_bias'])} | {_format(metrics['filtered_bias'])} |",
+        f"| Mean bias (m) | {_format(metrics['raw_bias'])} | {_format(metrics['filtered_bias'])} |",
         "",
-        "## 波动与跳变",
+        "## Fluctuation and jumps",
         "",
-        "| 指标 | 原始 | 滤波后 |",
+        "| Metric | Raw | Filtered |",
         "| --- | --- | --- |",
-        f"| 相邻帧平均变化 (m) | {_format(metrics['raw_mean_abs_delta'])} | "
+        f"| Mean change between adjacent frames (m) | {_format(metrics['raw_mean_abs_delta'])} | "
         f"{_format(metrics['filtered_mean_abs_delta'])} |",
-        f"| 跳变次数 (>阈值) | {metrics['raw_jumps']} | {metrics['filtered_jumps']} |",
-        f"| 进入最终真值 ±10% 的延迟 (帧) | 参考 | {metrics['response_delay_frames']} |",
+        f"| Jumps (> threshold) | {metrics['raw_jumps']} | {metrics['filtered_jumps']} |",
+        f"| Delay entering final truth ±10% (frames) | reference | {metrics['response_delay_frames']} |",
         "",
-        "## 实时性",
+        "## Real-time performance",
         "",
-        "| 指标 | 数值 |",
+        "| Metric | Value |",
         "| --- | --- |",
-        f"| 帧率 (FPS) | {_format(metrics['fps'], 1)} |",
-        f"| 平均帧间隔 (ms) | {_format(metrics['frame_interval_ms'], 1)} |",
-        f"| stabilize 均值 / p95 (ms) | {_format(metrics['stabilize_ms_mean'], 2)} / "
+        f"| Frame rate (FPS) | {_format(metrics['fps'], 1)} |",
+        f"| Mean frame interval (ms) | {_format(metrics['frame_interval_ms'], 1)} |",
+        f"| stabilize mean / p95 (ms) | {_format(metrics['stabilize_ms_mean'], 2)} / "
         f"{_format(metrics['stabilize_ms_p95'], 2)} |",
-        f"| detect 均值 / p95 (ms) | {_format(metrics['detect_ms_mean'], 2)} / "
+        f"| detect mean / p95 (ms) | {_format(metrics['detect_ms_mean'], 2)} / "
         f"{_format(metrics['detect_ms_p95'], 2)} |",
-        f"| measure 均值 / p95 (ms) | {_format(metrics['measure_ms_mean'], 2)} / "
+        f"| measure mean / p95 (ms) | {_format(metrics['measure_ms_mean'], 2)} / "
         f"{_format(metrics['measure_ms_p95'], 2)} |",
-        f"| render 均值 / p95 (ms) | {_format(metrics['render_ms_mean'], 2)} / "
+        f"| render mean / p95 (ms) | {_format(metrics['render_ms_mean'], 2)} / "
         f"{_format(metrics['render_ms_p95'], 2)} |",
-        f"| 单帧总耗时 均值 / p95 (ms) | {_format(metrics['total_ms_mean'], 2)} / "
+        f"| total per-frame time mean / p95 (ms) | {_format(metrics['total_ms_mean'], 2)} / "
         f"{_format(metrics['total_ms_p95'], 2)} |",
         "",
-        "## 说明",
+        "## Notes",
         "",
-        "- 端到端延迟需要采集侧时间戳（帧被采集的时刻），当前日志只记录处理耗时，"
-        "因此这里报告的是单帧总耗时；补上采集时间戳后再计算端到端延迟。",
-        "- 没有真值的帧只进入覆盖率统计，不参与误差计算。",
-        "- 距离无效的检测计入检测数，但不参与误差统计。",
+        "- End-to-end latency needs a capture-side timestamp (when the frame was grabbed). "
+        "The current log only records processing time, so per-frame total time is reported here; "
+        "end-to-end latency will be computed once capture timestamps are added.",
+        "- Frames without truth only count in coverage, not in error metrics.",
+        "- Detections with invalid distance count in detections but not in error metrics.",
     ]
     return "\n".join(lines) + "\n"
 

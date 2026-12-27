@@ -1,4 +1,4 @@
-"""检测接口和邻帧关联回归测试。无需 GPU、权重或下载。"""
+"""Detection interface and adjacent-frame association regression tests; no GPU, weights, or downloads needed."""
 
 from types import SimpleNamespace
 import unittest

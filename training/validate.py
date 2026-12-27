@@ -1,4 +1,4 @@
-"""运行 Ultralytics 单帧验证，记录数据、权重与指标。"""
+"""Run Ultralytics single-frame validation and record data, weights, and metrics."""
 
 import argparse
 import hashlib
@@ -16,10 +16,10 @@ def validate(weights, data, split="val", imgsz=960, batch=8, device=None, worker
     if not weights.is_file():
         raise FileNotFoundError(weights)
     if not yaml.safe_load(data.read_text(encoding="utf-8")).get(split):
-        raise ValueError(f"{data} 没有 {split} 集合")
+        raise ValueError(f"{data} has no {split} split")
     model = YOLO(str(weights))
     if model.task != "detect" or model.names != {0: "speed_bump"}:
-        raise ValueError("需要单类 speed_bump 检测权重")
+        raise ValueError("Single-class speed_bump detection weights are required")
     result = model.val(
         data=str(data),
         split=split,
